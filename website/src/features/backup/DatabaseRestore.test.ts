@@ -5,6 +5,9 @@ import {
     uploadDatabaseArchive,
     validateDatabaseArchive,
 } from "./DatabaseRestore";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 class MockXHR {
     static latest: MockXHR;

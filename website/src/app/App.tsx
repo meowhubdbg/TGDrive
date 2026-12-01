@@ -86,6 +86,7 @@ import DatabaseRestore, {
 import BotModeSettings from "../features/settings/BotModeSettings";
 import { useManualRefresh } from "../shared/useManualRefresh";
 import { startStatusPolling } from "./statusPolling";
+import { t, useLanguage } from "../shared/i18n";
 function getLocation() {
     const url = new URL(window.location.href);
     const path = url.searchParams.get("path") || "/";
@@ -143,6 +144,7 @@ function searchHistoryOffset() {
         : 0;
 }
 export default function App() {
+    useLanguage();
     const [location, setLocation] = useState(getLocation);
     const [toolsOpen, setToolsOpen] = useState(() =>
         TOOL_VIEWS.includes(location.view),
@@ -369,7 +371,7 @@ export default function App() {
     const [folderSupported] = useState(
         () => "webkitdirectory" in document.createElement("input"),
     );
-    const folderDestination = useRef({ path: "/", name: "My Files" });
+    const folderDestination = useRef({ path: "/", name: t("My Files") });
     const [folderSelection, setFolderSelection] = useState<{
         files: File[];
         destination: string;
@@ -382,17 +384,17 @@ export default function App() {
     const view = location.view;
     const searchLabel =
         view === "files"
-            ? "Search Files and Folders"
+            ? t("Search Files and Folders")
             : view === "trash"
-              ? "Search Trash"
+              ? t("Search Trash")
               : view === "starred"
-                ? "Search Starred"
+                ? t("Search Starred")
                 : view === "activity"
-                  ? "Search Transfers"
+                  ? t("Search Transfers")
                   : view === "shares"
-                    ? "Search Shared Links"
+                    ? t("Search Shared Links")
                     : view === "preloads"
-                      ? "Search cached files"
+                      ? t("Search cached files")
                       : "";
     useLayoutEffect(() => {
         const requested = requestedSearchFocus.current;
@@ -498,9 +500,9 @@ export default function App() {
         )
             return;
         notify(
-            "Permanently deleted " +
+            t("Permanently deleted ") +
                 deletionProgress.completed +
-                (deletionProgress.completed === 1 ? " item." : " items."),
+                (deletionProgress.completed === 1 ? t(" item.") : t(" items.")),
         );
         // Acknowledge the result once so later polls and page changes cannot replay it.
         transfers.dismissDeletionResult();
@@ -588,7 +590,7 @@ export default function App() {
                     (status.telegram_ready === false &&
                     !status.demo &&
                     !status.recovery_only
-                        ? "No usable Telegram account is connected. Open Connections and Refresh to check bot tokens, Premium sessions and channel permissions. Existing files and saved upload progress are preserved."
+                        ? t("No usable Telegram account is connected. Open Connections and Refresh to check bot tokens, Premium sessions and channel permissions. Existing files and saved upload progress are preserved.")
                         : ""),
             );
         });
@@ -635,7 +637,7 @@ export default function App() {
             // the outcome and restart instructions instead of showing Login.
             if (databaseRestorePhase.current !== "idle") return;
             endSession();
-            notify("Your session expired. Log in to continue.", true);
+            notify(t("Your session expired. Log in to continue."), true);
         };
         window.addEventListener("tgdrive:auth-required", expired);
         window.addEventListener("tgdrive:files-changed", reload);
@@ -728,7 +730,7 @@ export default function App() {
         // Keep the current table mounted when uploads update the same listing.
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         const retryNotice =
-            "Could not update your files. Retrying automatically.";
+            t("Could not update your files. Retrying automatically.");
         const queue = createListingRefreshQueue(async () => {
             clearTimeout(retryTimer);
             const background = loadedListing.current === listingKey;
@@ -769,7 +771,7 @@ export default function App() {
                                   }
                                   return {
                                       data: {
-                                          name: "Search Results",
+                                          name: t("Search Results"),
                                           contents: Object.fromEntries(
                                               result.items.map((item) => [
                                                   item.id,
@@ -832,7 +834,7 @@ export default function App() {
                         setLoadError(
                             isPublic &&
                                 (error.status === 401 || error.status === 403)
-                                ? "This link has expired, was revoked, or is not valid. Ask the owner for a new link."
+                                ? t("This link has expired, was revoked, or is not valid. Ask the owner for a new link.")
                                 : errorMessage(error),
                         );
                         setDirectory({ contents: {} });
@@ -891,7 +893,7 @@ export default function App() {
             start = root.split("/").filter(Boolean).length;
             base[0] = {
                 path: "/share_" + root.replace(/^\/+/, ""),
-                name: "Shared Files",
+                name: t("Shared Files"),
             };
         }
         const paths = segments
@@ -903,7 +905,7 @@ export default function App() {
                 let name = names.current.get(navPath);
                 // The listing request already supplies the current folder's name.
                 if (navPath === currentPath)
-                    return { path: navPath, name: name || "Folder" };
+                    return { path: navPath, name: name || t("Folder") };
                 if (!name) {
                     try {
                         const result = await api.directory(
@@ -912,10 +914,10 @@ export default function App() {
                             controller.signal,
                         );
                         if (controller.signal.aborted) return;
-                        name = result.data.name || "Folder";
+                        name = result.data.name || t("Folder");
                         names.current.set(navPath, name);
                     } catch {
-                        name = "Folder";
+                        name = t("Folder");
                     }
                 }
                 return { path: navPath, name };
@@ -977,43 +979,42 @@ export default function App() {
     };
     const title =
         view === "starred"
-            ? "Starred"
+            ? t("Starred")
             : view === "preloads"
-              ? "Preloads"
+              ? t("Preloads")
               : view === "performance"
-                ? "Performance"
+                ? t("Performance")
                 : view === "trash"
-                  ? "Trash"
+                  ? t("Trash")
                   : view === "activity"
-                    ? "Transfers"
+                    ? t("Transfers")
                     : view === "shares"
-                      ? "Shared Links"
+                      ? t("Shared Links")
                       : view === "connections"
-                        ? "Connections"
+                        ? t("Connections")
                         : view === "storage"
-                          ? "Storage & Backups"
+                          ? t("Storage & Backups")
                           : view === "settings"
-                            ? ADMIN_SETTING_TITLES[location.settingsSection] ||
-                              "Settings"
+                            ? t(ADMIN_SETTING_TITLES[location.settingsSection] || "Settings")
                             : isSearch
-                              ? "Search Results"
+                              ? t("Search Results")
                               : isPublic
                                 ? directory.name && directory.name !== "/"
                                     ? directory.name
-                                    : "Shared Files"
+                                    : t("Shared Files")
                                 : currentPath === "/"
-                                  ? "My Files"
-                                  : directory.name || "Folder";
+                                  ? t("My Files")
+                                  : directory.name || t("Folder");
     useEffect(() => {
         document.title =
-            (config.recovery_only ? "Storage recovery" : title) + " · TGDrive";
+            (config.recovery_only ? t("Storage recovery") : title) + " · TGDrive";
     }, [title, config.recovery_only]);
     const destination = isSearch || view === "trash" ? "/" : currentPath;
     const addFiles = (files: File[]) => {
         if (!authenticated || isPublic) return;
         if (admissionPaused) {
             notify(
-                "Restart TGDrive to apply the saved connection changes before uploading.",
+                t("Restart TGDrive to apply the saved connection changes before uploading."),
                 true,
             );
             return;
@@ -1030,20 +1031,20 @@ export default function App() {
         setNewOpen(false);
         if (admissionPaused) {
             notify(
-                "Restart TGDrive to apply the saved connection changes before uploading.",
+                t("Restart TGDrive to apply the saved connection changes before uploading."),
                 true,
             );
             return;
         }
         if (destination !== currentPath)
-            notify("Files will be uploaded to My Files.");
+            notify(t("Files will be uploaded to My Files."));
         fileInput.current?.click();
     };
     const pickFolder = () => {
         if (!authenticated || isPublic) return;
         if (admissionPaused) {
             notify(
-                "Restart TGDrive to apply the saved connection changes before uploading.",
+                t("Restart TGDrive to apply the saved connection changes before uploading."),
                 true,
             );
             return;
@@ -1054,7 +1055,7 @@ export default function App() {
             name:
                 destination === currentPath && view === "files" && !isSearch
                     ? title
-                    : "My Files",
+                    : t("My Files"),
         };
         if (!folderSupported) {
             setFolderSelection({
@@ -1081,7 +1082,7 @@ export default function App() {
             );
             if (!target.available || !target.folder_path) {
                 notify(
-                    target.reason || "Location is no longer available",
+                    target.reason || t("Location is no longer available"),
                     true,
                 );
                 return;
@@ -1153,7 +1154,7 @@ export default function App() {
                             ? [
                                   {
                                       id: result.id,
-                                      name: names.get(result.path) || "Item",
+                                      name: names.get(result.path) || t("Item"),
                                   },
                               ]
                             : [],
@@ -1167,15 +1168,15 @@ export default function App() {
             if (failed.length)
                 throw new Error(
                     failed.length +
-                        " item(s) could not be processed. " +
-                        (failed[0].error || "Refresh and try again."),
+                        t(" item(s) could not be processed. ") +
+                        (failed[0].error || t("Refresh and try again.")),
                 );
             notify(
                 type === "trash"
-                    ? "Moved to trash. Public access has been removed."
+                    ? t("Moved to trash. Public access has been removed.")
                     : type === "restore"
-                      ? "Restored to your drive."
-                      : "Deletion started.",
+                      ? t("Restored to your drive.")
+                      : t("Deletion started."),
             );
             reloadMetadata();
         } catch (error) {
@@ -1211,7 +1212,7 @@ export default function App() {
             return;
         }
         if ([...term].length > 255) {
-            notify("Search names with at most 255 characters.", true);
+            notify(t("Search names with at most 255 characters."), true);
             return;
         }
         if (view !== "files") {
@@ -1294,7 +1295,7 @@ export default function App() {
                     view !== "trash" &&
                     view !== "starred" &&
                     crumbs.length > 1 && (
-                        <nav className="breadcrumbs" aria-label="Breadcrumb">
+                        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
                             {crumbs.slice(0, -1).map((crumb, index) => (
                                 <span key={crumb.path}>
                                     {index > 0 && (
@@ -1327,7 +1328,7 @@ export default function App() {
                                                 : undefined
                                         }
                                     >
-                                        {crumb.name}
+                                        {t(crumb.name)}
                                     </a>
                                 </span>
                             ))}
@@ -1338,9 +1339,9 @@ export default function App() {
                     {config.demo_data && (
                         <span
                             className="demo-marker"
-                            title="Synthetic local preview content and metrics"
+                            title={t("Synthetic local preview content and metrics")}
                         >
-                            Demo
+                            {t("Demo")}
                         </span>
                     )}
                 </div>
@@ -1352,7 +1353,7 @@ export default function App() {
                 )}
                 {view === "trash" && (
                     <p className="page-subtitle">
-                        Trashed items cannot be opened through public links.
+                        {t("Trashed items cannot be opened through public links.")}
                     </p>
                 )}
             </div>
@@ -1393,7 +1394,7 @@ export default function App() {
                     <button
                         type="submit"
                         className="icon-button"
-                        aria-label="Search"
+                        aria-label={t("Search")}
                     >
                         <Search size={18} aria-hidden="true" />
                     </button>
@@ -1435,14 +1436,14 @@ export default function App() {
                     />
                     <span id="search-help" className="sr-only">
                         {view === "files"
-                            ? "Search names across your drive. Press Escape to return to the previous folder."
-                            : "Search this page. Press Escape to clear the search."}
+                            ? t("Search names across your drive. Press Escape to return to the previous folder.")
+                            : t("Search this page. Press Escape to clear the search.")}
                     </span>
                     {mobile && !query && (
                         <button
                             className="icon-button"
                             type="button"
-                            aria-label="Close Search"
+                            aria-label={t("Close Search")}
                             onClick={() => {
                                 requestedSearchFocus.current = null;
                                 setSearchExpanded(false);
@@ -1456,7 +1457,7 @@ export default function App() {
                         <button
                             className="icon-button"
                             type="button"
-                            aria-label="Clear Search"
+                            aria-label={t("Clear Search")}
                             onClick={clearSearch}
                         >
                             <X size={17} />
@@ -1486,7 +1487,7 @@ export default function App() {
                         className="secondary-button"
                         onClick={() => void loadConfig()}
                     >
-                        Try Again
+                        {t("Try Again")}
                     </button>
                 </>
             ) : (
@@ -1514,7 +1515,7 @@ export default function App() {
                     className="channel-recovery-main"
                     tabIndex={-1}
                 >
-                    <h1>Storage recovery</h1>
+                    <h1>{t("Storage recovery")}</h1>
                     <DatabaseRestoreResult
                         error={
                             databaseRestore.phase === "restart_required"
@@ -1563,7 +1564,7 @@ export default function App() {
                     </div>
                 </header>
                 <main id="main-content" className="channel-recovery-main">
-                    <h1>Storage recovery</h1>
+                    <h1>{t("Storage recovery")}</h1>
                     <p className="channel-recovery-intro">
                         Your MongoDB catalog needs recovery. File changes are
                         paused while you restore it.
@@ -1590,7 +1591,7 @@ export default function App() {
     return (
         <div className={"app-shell " + (isPublic ? "public-shell" : "")}>
             <a className="skip-link" href="#main-content">
-                Skip to Files
+                {t("Skip to Files")}
             </a>
             {!isPublic && (
                 <aside
@@ -1598,7 +1599,7 @@ export default function App() {
                     role={mobile && mobileNav ? "dialog" : undefined}
                     aria-modal={mobile && mobileNav ? true : undefined}
                     className={"sidebar " + (mobileNav ? "nav-open" : "")}
-                    aria-label="Drive navigation"
+                    aria-label={t("Drive navigation")}
                     inert={mobile && !mobileNav}
                 >
                     <a
@@ -1618,7 +1619,7 @@ export default function App() {
                             </span>
                             <button
                                 className="icon-button"
-                                aria-label="Close Navigation"
+                                aria-label={t("Close Navigation")}
                                 onClick={() => setMobileNav(false)}
                             >
                                 <X size={20} aria-hidden="true" />
@@ -1643,27 +1644,27 @@ export default function App() {
                     <nav className="drive-nav">
                         {navigationLink({
                             view: "files",
-                            label: "My Files",
+                            label: t("My Files"),
                             icon: FolderClosed,
                         })}
                         {navigationLink({
                             view: "starred",
-                            label: "Starred",
+                            label: t("Starred"),
                             icon: Star,
                         })}
                         {navigationLink({
                             view: "activity",
-                            label: "Transfers",
+                            label: t("Transfers"),
                             icon: ArrowDownUp,
                         })}
                         {navigationLink({
                             view: "shares",
-                            label: "Shared Links",
+                            label: t("Shared Links"),
                             icon: Link,
                         })}
                         {navigationLink({
                             view: "trash",
-                            label: "Trash",
+                            label: t("Trash"),
                             icon: Trash2,
                             path: "/trash",
                         })}
@@ -1682,7 +1683,7 @@ export default function App() {
                                     size={19}
                                     aria-hidden="true"
                                 />
-                                <span>Tools & settings</span>
+                                <span>{t("Tools & settings")}</span>
                                 <ChevronRight
                                     className="nav-disclosure"
                                     size={16}
@@ -1698,26 +1699,26 @@ export default function App() {
                                 <div
                                     className="monitor-nav"
                                     role="group"
-                                    aria-label="Monitor"
+                                    aria-label={t("Monitor")}
                                 >
                                     <span className="nav-section-label">
                                         Monitor
                                     </span>
                                     {navigationLink({
                                         view: "performance",
-                                        label: "Performance",
+                                        label: t("Performance"),
                                         icon: ChartNoAxesCombined,
                                     })}
                                     {navigationLink({
                                         view: "preloads",
-                                        label: "Preloads",
+                                        label: t("Preloads"),
                                         icon: Server,
                                     })}
                                 </div>
                                 <div
                                     className="admin-nav"
                                     role="group"
-                                    aria-label="Configuration"
+                                    aria-label={t("Configuration")}
                                 >
                                     <span className="nav-section-label">
                                         Configuration
@@ -1725,38 +1726,38 @@ export default function App() {
                                     {navigationLink({
                                         view: "settings",
                                         section: "cache",
-                                        label: "Cache settings",
+                                        label: t("Cache settings"),
                                         icon: Database,
                                     })}
                                     {navigationLink({
                                         view: "settings",
                                         section: "transfers",
-                                        label: "Transfer limits",
+                                        label: t("Transfer limits"),
                                         icon: Gauge,
                                     })}
                                     {navigationLink({
                                         view: "settings",
                                         section: "regional",
-                                        label: "Timezone",
+                                        label: t("Timezone"),
                                         icon: Globe,
                                     })}
                                 </div>
                                 <div
                                     className="admin-nav"
                                     role="group"
-                                    aria-label="Management"
+                                    aria-label={t("Management")}
                                 >
                                     <span className="nav-section-label">
                                         Management
                                     </span>
                                     {navigationLink({
                                         view: "connections",
-                                        label: "Connections",
+                                        label: t("Connections"),
                                         icon: Plug,
                                     })}
                                     {navigationLink({
                                         view: "storage",
-                                        label: "Storage & Backups",
+                                        label: t("Storage & Backups"),
                                         icon: ShieldCheck,
                                     })}
                                 </div>
@@ -1777,15 +1778,15 @@ export default function App() {
                                 rel="noopener noreferrer"
                             >
                                 <BookOpen size={18} aria-hidden="true" />{" "}
-                                Documentation
+                                {t("Documentation")}
                             </a>
                             <a
                                 className="sidebar-project"
                                 href="https://github.com/TechShreyash/TGDrive"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                aria-label="TGDrive on GitHub"
-                                title="View TGDrive on GitHub"
+                                aria-label={t("TGDrive on GitHub")}
+                                title={t("View TGDrive on GitHub")}
                             >
                                 <GitHubMark />
                             </a>
@@ -1796,7 +1797,7 @@ export default function App() {
                                 setNewOpen(false);
                                 endSession();
                                 notify(
-                                    "Logged out. Server transfers continue.",
+                                    t("Logged out. Server transfers continue."),
                                 );
                             }}
                         />
@@ -1807,7 +1808,7 @@ export default function App() {
                 <button
                     className="nav-dismiss"
                     tabIndex={-1}
-                    aria-label="Close Navigation"
+                    aria-label={t("Close Navigation")}
                     onClick={() => setMobileNav(false)}
                 />
             )}
@@ -1831,7 +1832,7 @@ export default function App() {
                         folderSelection
                     ) {
                         notify(
-                            "Open a folder in My Files before dropping files.",
+                            t("Open a folder in My Files before dropping files."),
                             true,
                         );
                         return;
@@ -1842,7 +1843,7 @@ export default function App() {
                         )
                     ) {
                         notify(
-                            "Use New → Upload Folder to keep the folder structure.",
+                            t("Use New → Upload Folder to keep the folder structure."),
                             true,
                         );
                         return;
@@ -1861,7 +1862,7 @@ export default function App() {
                                 id="navigation-toggle"
                                 className="icon-button mobile-menu"
                                 aria-controls="drive-navigation"
-                                aria-label="Toggle Navigation"
+                                aria-label={t("Toggle Navigation")}
                                 aria-expanded={mobileNav}
                                 onClick={() => setMobileNav(!mobileNav)}
                             >
@@ -1912,7 +1913,7 @@ export default function App() {
                             <ShieldAlert size={20} />
                             <div>
                                 <strong>
-                                    Restart TGDrive to apply connection changes
+                                    {t("Restart TGDrive to apply connection changes")}
                                 </strong>
                                 <p>
                                     File changes and new uploads are paused. You
@@ -1925,7 +1926,7 @@ export default function App() {
                                     className="text-button"
                                     onClick={() => navigate("/", "connections")}
                                 >
-                                    Open Connections
+                                    {t("Open Connections")}
                                 </button>
                             )}
                         </div>
@@ -1935,7 +1936,7 @@ export default function App() {
                             <ShieldAlert size={20} />
                             <div>
                                 <strong>
-                                    A Telegram connection needs attention
+                                    {t("A Telegram connection needs attention")}
                                 </strong>
                                 <p>{telegramWarning}</p>
                             </div>
@@ -1986,8 +1987,8 @@ export default function App() {
                                     .then(() => {
                                         notify(
                                             item.starred
-                                                ? "Removed from Starred."
-                                                : "Added to Starred.",
+                                                ? t("Removed from Starred.")
+                                                : t("Added to Starred."),
                                         );
                                         reload();
                                     })
@@ -2007,10 +2008,10 @@ export default function App() {
                                         );
                                     },
                                     view === "trash"
-                                        ? "Trash refreshed."
+                                        ? t("Trash refreshed.")
                                         : view === "starred"
-                                          ? "Starred files refreshed."
-                                          : "Files refreshed.",
+                                          ? t("Starred files refreshed.")
+                                          : t("Files refreshed."),
                                 )
                             }
                             onUpload={pickFiles}
@@ -2149,7 +2150,7 @@ export default function App() {
                                                 setTimezone(value.timezone);
                                                 void loadConfig();
                                                 notify(
-                                                    "Performance settings saved.",
+                                                    t("Performance settings saved."),
                                                 );
                                                 reload();
                                             }}
@@ -2177,16 +2178,16 @@ export default function App() {
                         <button
                             className="mobile-transfer-status"
                             onClick={() => navigate("/", "activity")}
-                            aria-label="Open transfer progress"
+                            aria-label={t("Open transfer progress")}
                         >
                             <Upload size={18} aria-hidden="true" />
                             <span>
                                 {mobileActiveCount > 0
                                     ? mobileActiveCount +
                                       (mobileActiveCount === 1
-                                          ? " upload in progress"
-                                          : " uploads in progress")
-                                    : "Uploads need attention"}
+                                          ? t(" upload in progress")
+                                          : t(" uploads in progress"))
+                                    : t("Uploads need attention")}
                             </span>
                             <ChevronRight size={18} aria-hidden="true" />
                         </button>
@@ -2208,14 +2209,14 @@ export default function App() {
                 <>
                     <button
                         className="menu-dismiss"
-                        aria-label="Close New Item Menu"
+                        aria-label={t("Close New Item Menu")}
                         onClick={() => setNewOpen(false)}
                     />
                     <div
                         id="new-menu"
                         className="new-menu"
                         role="group"
-                        aria-label="New Item Actions"
+                        aria-label={t("New Item Actions")}
                     >
                         <button id="file-upload-action" onClick={pickFiles}>
                             <Upload size={18} /> Upload Files
@@ -2270,7 +2271,7 @@ export default function App() {
                 type="file"
                 multiple
                 hidden
-                aria-label="Choose Folder to Upload"
+                aria-label={t("Choose Folder to Upload")}
                 onChange={(event) => {
                     const selected = Array.from(event.target.files || []);
                     event.target.value = "";
@@ -2295,9 +2296,9 @@ export default function App() {
                         setFolderSelection(null);
                         notify(
                             count.toLocaleString() +
-                                " files queued in “" +
+                                t(" files queued in “") +
                                 root.name +
-                                "”. Track each file in Transfers.",
+                                t("”. Track each file in Transfers."),
                         );
                     }}
                 />
@@ -2320,15 +2321,12 @@ export default function App() {
             )}
             {demoFilesReadOnly && (
                 <Modal
-                    title="Demo Files is read-only"
+                    title={t("Demo Files is read-only")}
                     initialFocus="#demo-files-dismiss"
                     onClose={() => setDemoFilesReadOnly(false)}
                 >
                     <p>
-                        Demo Files and its contents are read-only for demo
-                        visitors. You can open, preview and download them. Open
-                        My Files to upload files, create folders and try changes
-                        outside Demo Files.
+                        {t("Demo Files and its contents are read-only for demo visitors. You can open, preview and download them. Open My Files to upload files, create folders and try changes outside Demo Files.")}
                     </p>
                     <div className="dialog-actions">
                         <button
@@ -2337,7 +2335,7 @@ export default function App() {
                             className="secondary-button"
                             onClick={() => setDemoFilesReadOnly(false)}
                         >
-                            Close
+                            {t("Close")}
                         </button>
                         <button
                             type="button"
@@ -2347,7 +2345,7 @@ export default function App() {
                                 navigate("/");
                             }}
                         >
-                            Open My Files
+                            {t("Open My Files")}
                         </button>
                     </div>
                 </Modal>

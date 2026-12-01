@@ -19,11 +19,12 @@ import {
 import "./SortMenu.css";
 import type { SortOrder } from "./fileSorting";
 import { COMPACT_LAYOUT_QUERY } from "../../shared/responsive";
+import { t, useLanguage } from "../../shared/i18n";
 
 export const SORT_OPTIONS = [
-    { value: "name", label: "Name" },
-    { value: "modified", label: "Date Added" },
-    { value: "size", label: "File Size" },
+    { value: "name", label: t("Name") },
+    { value: "modified", label: t("Date Added") },
+    { value: "size", label: t("File Size") },
 ] as const;
 export type FileSort = (typeof SORT_OPTIONS)[number]["value"];
 
@@ -42,6 +43,7 @@ export default function SortMenu({
     view?: "list" | "grid";
     onViewChange?: (value: "list" | "grid") => void;
 }) {
+    useLanguage();
     const [open, setOpen] = useState(false);
     const [mobile, setMobile] = useState(
         () => window.matchMedia(COMPACT_LAYOUT_QUERY).matches,
@@ -156,8 +158,8 @@ export default function SortMenu({
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={open ? id : undefined}
-                aria-label={combined ? "View and sort" : "Sort Files: " + label}
-                aria-description={order === "asc" ? "Ascending" : "Descending"}
+                aria-label={combined ? t("View and sort") : t("Sort Files: ") + label}
+                aria-description={order === "asc" ? t("Ascending") : t("Descending")}
                 onClick={() => (open ? close() : show())}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -187,7 +189,7 @@ export default function SortMenu({
                         id={id}
                         className="file-sort-menu"
                         role="menu"
-                        aria-label={combined ? "View and sort" : "Sort Files"}
+                        aria-label={combined ? t("View and sort") : t("Sort Files")}
                         style={position}
                         onKeyDown={keydown}
                     >
@@ -195,7 +197,7 @@ export default function SortMenu({
                             <div
                                 className="sort-view-group"
                                 role="group"
-                                aria-label="File view"
+                                aria-label={t("File view")}
                             >
                                 {(["list", "grid"] as const).map((layout) => (
                                     <button
@@ -222,8 +224,8 @@ export default function SortMenu({
                                                 />
                                             )}
                                             {layout === "list"
-                                                ? "List view"
-                                                : "Grid view"}
+                                                ? t("List view")
+                                                : t("Grid view")}
                                         </span>
                                         <Check
                                             size={16}
@@ -238,7 +240,7 @@ export default function SortMenu({
                                 ))}
                             </div>
                         )}
-                        <div role="group" aria-label="Sort field">
+                        <div role="group" aria-label={t("Sort field")}>
                             {SORT_OPTIONS.map((option) => (
                                 <button
                                     key={option.value}
@@ -267,7 +269,7 @@ export default function SortMenu({
                         <div
                             className="sort-direction-group"
                             role="group"
-                            aria-label="Sort direction"
+                            aria-label={t("Sort direction")}
                         >
                             {(["asc", "desc"] as const).map((direction) => (
                                 <button
@@ -278,8 +280,8 @@ export default function SortMenu({
                                     aria-checked={order === direction}
                                     aria-label={
                                         direction === "asc"
-                                            ? "Ascending"
-                                            : "Descending"
+                                            ? t("Ascending")
+                                            : t("Descending")
                                     }
                                     onClick={() => {
                                         onOrderChange(direction);
@@ -288,20 +290,20 @@ export default function SortMenu({
                                 >
                                     <span>
                                         {direction === "asc"
-                                            ? "Ascending"
-                                            : "Descending"}
+                                            ? t("Ascending")
+                                            : t("Descending")}
                                         <small>
                                             {value === "name"
                                                 ? direction === "asc"
-                                                    ? "A–Z"
-                                                    : "Z–A"
+                                                    ? t("A–Z")
+                                                    : t("Z–A")
                                                 : value === "size"
                                                   ? direction === "asc"
-                                                      ? "Smallest first"
-                                                      : "Largest first"
+                                                      ? t("Smallest first")
+                                                      : t("Largest first")
                                                   : direction === "asc"
-                                                    ? "Oldest first"
-                                                    : "Newest first"}
+                                                    ? t("Oldest first")
+                                                    : t("Newest first")}
                                         </small>
                                     </span>
                                     <Check

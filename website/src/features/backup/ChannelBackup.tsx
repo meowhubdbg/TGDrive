@@ -18,6 +18,7 @@ import {
 import { formatBytes, formatTimestamp } from "../../shared/types";
 import "./ChannelBackup.css";
 import DemoModeNotice from "../../shared/DemoModeNotice";
+import { t, useLanguage } from "../../shared/i18n";
 
 export type ReplicaPhase =
     | "disabled"
@@ -88,14 +89,14 @@ export function parseChannelId(value: string): number {
     const id = Number(raw);
     if (!/^-[1-9]\d*$/.test(raw) || !Number.isSafeInteger(id))
         throw new Error(
-            "Enter a negative numeric channel ID, such as -1001234567890.",
+            t("Enter a negative numeric channel ID, such as -1001234567890."),
         );
     return id;
 }
 export function validateBackupToken(value: string): string {
     const token = value.trim();
     if (!/^[1-9][0-9]{4,14}:[A-Za-z0-9_-]{20,}$/.test(token))
-        throw new Error("Enter the full bot token from BotFather.");
+        throw new Error(t("Enter the full bot token from BotFather."));
     return token;
 }
 export function retryTime(value: number | string | null | undefined): string {
@@ -107,9 +108,9 @@ export const MAX_RECOVERY_FILE_BYTES = 64 * 1024 ** 2;
 
 export function validateRecoveryFile(file: Pick<File, "name" | "size">) {
     if (!file.name.toLowerCase().endsWith(".tgdb"))
-        throw new Error("Choose your encrypted .tgdb recovery file.");
+        throw new Error(t("Choose your encrypted .tgdb recovery file."));
     if (file.size <= 0 || file.size > MAX_RECOVERY_FILE_BYTES)
-        throw new Error("Choose a nonempty recovery file no larger than 64 MiB.");
+        throw new Error(t("Choose a nonempty recovery file no larger than 64 MiB."));
 }
 
 export function recoveryFileKey(value: string): string {
@@ -129,7 +130,7 @@ export function recoveryFileKey(value: string): string {
         }
     }
     if (!/^[a-fA-F0-9]{64}$/.test(key))
-        throw new Error("Paste your saved recovery key or recovery-key JSON.");
+        throw new Error(t("Paste your saved recovery key or recovery-key JSON."));
     return key;
 }
 
@@ -144,6 +145,7 @@ export default function ChannelBackup({
     onRestartRequired?: () => void;
     onNotice?: (message: string, error?: boolean) => void;
 }) {
+    useLanguage();
     const [state, setState] = useState<ReplicaState | null>(null);
     const [loadError, setLoadError] = useState("");
     const [actionError, setActionError] = useState("");
@@ -229,8 +231,8 @@ export default function ChannelBackup({
                 }
             },
             recoveryOnly
-                ? "Recovery status refreshed."
-                : "Backup status refreshed.",
+                ? t("Recovery status refreshed.")
+                : t("Backup status refreshed."),
         );
 
     useEffect(() => {
@@ -358,11 +360,11 @@ export default function ChannelBackup({
             const channelId = parseChannelId(channel);
             if (channelId === state?.source_channel)
                 throw new Error(
-                    "Choose a different channel from the main channel.",
+                    t("Choose a different channel from the main channel."),
                 );
             if (!independent)
                 throw new Error(
-                    "Confirm that you created the backup with a separate Telegram account.",
+                    t("Confirm that you created the backup with a separate Telegram account."),
                 );
             const botToken = validateBackupToken(token);
             void mutate(
@@ -400,7 +402,7 @@ export default function ChannelBackup({
             const recoveryKey = key.trim();
             if (recoveryKey && !/^[0-9a-fA-F]{64}$/.test(recoveryKey))
                 throw new Error(
-                    "Enter the 64-character hexadecimal key value from the saved recovery-key JSON.",
+                    t("Enter the 64-character hexadecimal key value from the saved recovery-key JSON."),
                 );
             let checkpoint: number | undefined;
             if (messageId.trim() && !useSavedCopy) {
@@ -410,7 +412,7 @@ export default function ChannelBackup({
                     !Number.isSafeInteger(checkpoint)
                 )
                     throw new Error(
-                        "The checkpoint message ID must be a positive whole number.",
+                        t("The checkpoint message ID must be a positive whole number."),
                     );
             }
             const mainBot =
@@ -424,11 +426,11 @@ export default function ChannelBackup({
                 : undefined;
             if (copy && !catalogOnly && destination === sourceChannel)
                 throw new Error(
-                    "Recovery needs a different empty destination channel.",
+                    t("Recovery needs a different empty destination channel."),
                 );
             if (copy && confirmation.trim() !== String(destination))
                 throw new Error(
-                    "Type the destination channel ID exactly to confirm recovery.",
+                    t("Type the destination channel ID exactly to confirm recovery."),
                 );
             void mutate(
                 copy ? "recover" : "inspect",
@@ -463,7 +465,7 @@ export default function ChannelBackup({
         setActionError("");
         let headers: Record<string, string>;
         try {
-            if (!recoveryFile) throw new Error("Choose your recovery file.");
+            if (!recoveryFile) throw new Error(t("Choose your recovery file."));
             validateRecoveryFile(recoveryFile);
             headers = {
                 "Content-Type": "application/octet-stream",
@@ -554,7 +556,7 @@ export default function ChannelBackup({
     const recoveryKeyAction = demoMode ? (
         <button type="button" className="text-button" disabled>
             <Download size={16} />
-            Save recovery key
+            {t("Save recovery key")}
         </button>
     ) : (
         <a className="text-button" href="/api/v1/replica/key" download>
@@ -575,19 +577,19 @@ export default function ChannelBackup({
                 <div>
                     <h2 id="channel-backup-title" tabIndex={-1}>
                         {recoveryOnly
-                            ? "Recover your drive"
-                            : "Backups & recovery"}
+                            ? t("Recover your drive")
+                            : t("Backups & recovery")}
                     </h2>
                     <p>
                         {recoveryOnly
-                            ? "Choose your recovery file and key. Keep the surviving Telegram channel intact while TGDrive prepares recovery."
-                            : "Save an encrypted recovery file and its key. Add a second channel to protect your files if a channel is lost."}
+                            ? t("Choose your recovery file and key. Keep the surviving Telegram channel intact while TGDrive prepares recovery.")
+                            : t("Save an encrypted recovery file and its key. Add a second channel to protect your files if a channel is lost.")}
                     </p>
                 </div>
                 <button
                     type="button"
                     className="icon-button"
-                    aria-label="Refresh channel backup status"
+                    aria-label={t("Refresh channel backup status")}
                     disabled={!!busy || refreshing}
                     onClick={() => void refreshStatus()}
                 >
@@ -627,19 +629,19 @@ export default function ChannelBackup({
                         ) : null}
                         <strong>
                             {recoveryOnly && phase === "disabled"
-                                ? "Choose a surviving recovery copy"
-                                : PHASE_LABEL[phase]}
+                                ? t("Choose a surviving recovery copy")
+                                : t(PHASE_LABEL[phase])}
                         </strong>
                     </p>
                     {!recoveryOnly && state.configured && (
                         <dl className="channel-backup-channels">
                             <div>
-                                <dt>Main channel</dt>
-                                <dd>{state.source_channel ?? "Unavailable"}</dd>
+                                <dt>{t("Main channel")}</dt>
+                                <dd>{state.source_channel ?? t("Unavailable")}</dd>
                             </div>
                             <div>
-                                <dt>Backup channel</dt>
-                                <dd>{state.backup_channel ?? "Unavailable"}</dd>
+                                <dt>{t("Backup channel")}</dt>
+                                <dd>{state.backup_channel ?? t("Unavailable")}</dd>
                             </div>
                         </dl>
                     )}
@@ -650,10 +652,10 @@ export default function ChannelBackup({
                                 <strong>
                                     {state.last_success_at
                                         ? formatTimestamp(state.last_success_at)
-                                        : "Not confirmed yet"}
+                                        : t("Not confirmed yet")}
                                 </strong>
                                 {state.protected_revision > 0
-                                    ? ` · catalog revision ${state.protected_revision}`
+                                    ? `${t(" · catalog revision ")}${state.protected_revision}`
                                     : ""}
                             </p>
                             {pending && (
@@ -687,7 +689,7 @@ export default function ChannelBackup({
                                 </span>
                             </div>
                             <progress
-                                aria-label="Channel copy progress"
+                                aria-label={t("Channel copy progress")}
                                 max={Math.max(1, state.total_bytes)}
                                 value={
                                     state.total_bytes > 0
@@ -704,19 +706,17 @@ export default function ChannelBackup({
                                 confirmed
                                 {rate ? ` · ${formatBytes(rate)}/s` : ""}
                                 {rate && remaining > 0
-                                    ? ` · About ${formatDuration(remaining / rate)} remaining at this rate`
+                                    ? `${t(" · About ")}${formatDuration(remaining / rate)}${t(" remaining at this rate")}`
                                     : ""}
                             </p>
                             {phase === "paused" && (
                                 <p>
-                                    The saved checkpoint will be used when you
-                                    resume.
+                                    {t("The saved checkpoint will be used when you resume.")}
                                 </p>
                             )}
                             {active && (
                                 <p>
-                                    You can leave this page. Progress is saved
-                                    on the server.
+                                    {t("You can leave this page. Progress is saved on the server.")}
                                 </p>
                             )}
                         </div>
@@ -735,9 +735,7 @@ export default function ChannelBackup({
                     )}
                     {phase === "restart_required" && (
                         <p className="channel-backup-feedback">
-                            The recovered configuration is saved. Restart
-                            TGDrive to open it. Keep the surviving channel and
-                            your recovery key.
+                            {t("The recovered configuration is saved. Restart TGDrive to open it. Keep the surviving channel and your recovery key.")}
                         </p>
                     )}
                     {!recoveryOnly && (
@@ -752,7 +750,7 @@ export default function ChannelBackup({
                                         setActionError("");
                                     }}
                                 >
-                                    Set up backup channel
+                                    {t("Set up backup channel")}
                                 </button>
                             )}
                             {state.configured &&
@@ -766,8 +764,8 @@ export default function ChannelBackup({
                                     >
                                         <Play size={16} />
                                         {busy === "resume"
-                                            ? "Enabling…"
-                                            : "Enable backup"}
+                                            ? t("Enabling…")
+                                            : t("Enable backup")}
                                     </button>
                                 )}
                             {state.configured &&
@@ -788,7 +786,7 @@ export default function ChannelBackup({
                                         onClick={() => action("sync")}
                                     >
                                         <RefreshCw size={16} />
-                                        Sync now
+                                        {t("Sync now")}
                                     </button>
                                 )}
                             {active && (
@@ -799,7 +797,7 @@ export default function ChannelBackup({
                                     onClick={() => action("pause")}
                                 >
                                     <Pause size={16} />
-                                    {busy === "pause" ? "Pausing…" : "Pause"}
+                                    {busy === "pause" ? t("Pausing…") : t("Pause")}
                                 </button>
                             )}
                             {phase === "paused" && (
@@ -810,7 +808,7 @@ export default function ChannelBackup({
                                     onClick={() => action("resume")}
                                 >
                                     <Play size={16} />
-                                    {busy === "resume" ? "Resuming…" : "Resume"}
+                                    {busy === "resume" ? t("Resuming…") : t("Resume")}
                                 </button>
                             )}
                             {phase === "error" && (
@@ -821,7 +819,7 @@ export default function ChannelBackup({
                                     onClick={() => action("retry")}
                                 >
                                     <RefreshCw size={16} />
-                                    {busy === "retry" ? "Retrying…" : "Retry"}
+                                    {busy === "retry" ? t("Retrying…") : t("Retry")}
                                 </button>
                             )}
                         </div>
@@ -839,7 +837,7 @@ export default function ChannelBackup({
                                         onClick={() => action("pause")}
                                     >
                                         <Pause size={16} />
-                                        Pause recovery
+                                        {t("Pause recovery")}
                                     </button>
                                 ) : (
                                     <button
@@ -856,8 +854,8 @@ export default function ChannelBackup({
                                     >
                                         <Play size={16} />
                                         {phase === "error"
-                                            ? "Retry recovery"
-                                            : "Resume recovery"}
+                                            ? t("Retry recovery")
+                                            : t("Resume recovery")}
                                     </button>
                                 )}
                             </div>
@@ -879,7 +877,7 @@ export default function ChannelBackup({
                                 disabled
                             >
                                 <Download size={16} aria-hidden="true" />
-                                Download backup
+                                {t("Download backup")}
                             </button>
                         ) : (
                             <a
@@ -899,7 +897,7 @@ export default function ChannelBackup({
                         Download an updated file after a new confirmed backup or
                         channel replacement.
                         {!state.backup_file_available &&
-                            " A download is available after the first backup is confirmed."}
+                            t(" A download is available after the first backup is confirmed.")}
                     </p>
                 </>
             )}
@@ -907,8 +905,8 @@ export default function ChannelBackup({
                 <form className="channel-backup-form" onSubmit={configure}>
                     <h3>
                         {state?.configured
-                            ? "Replace backup channel"
-                            : "Set up a private backup"}
+                            ? t("Replace backup channel")
+                            : t("Set up a private backup")}
                     </h3>
                     <p>
                         Create a private channel from a separate Telegram
@@ -919,7 +917,7 @@ export default function ChannelBackup({
                     </p>
                     <div className="channel-backup-fields">
                         <label>
-                            Backup channel ID
+                            {t("Backup channel ID")}
                             <input
                                 inputMode="numeric"
                                 autoComplete="off"
@@ -933,7 +931,7 @@ export default function ChannelBackup({
                             />
                         </label>
                         <label>
-                            Backup bot token
+                            {t("Backup bot token")}
                             <input
                                 type="password"
                                 autoComplete="new-password"
@@ -958,9 +956,7 @@ export default function ChannelBackup({
                             disabled={demoMode || !!busy}
                         />
                         <span>
-                            I created the backup channel and bot with a
-                            different Telegram account from the main channel.
-                            TGDrive cannot verify account ownership.
+                            {t("I created the backup channel and bot with a different Telegram account from the main channel. TGDrive cannot verify account ownership.")}
                         </span>
                     </label>
                     <div className="channel-backup-actions">
@@ -980,8 +976,8 @@ export default function ChannelBackup({
                                 <ShieldCheck size={16} />
                             )}
                             {busy === "configure"
-                                ? "Verifying…"
-                                : "Verify and start backup"}
+                                ? t("Verifying…")
+                                : t("Verify and start backup")}
                         </button>
                         <button
                             type="button"
@@ -993,19 +989,17 @@ export default function ChannelBackup({
                                 setIndependent(false);
                             }}
                         >
-                            Cancel
+                            {t("Cancel")}
                         </button>
                     </div>
                     <p>
-                        Existing files are copied first. Protection is confirmed
-                        only after their file parts and catalog are saved in the
-                        backup.
+                        {t("Existing files are copied first. Protection is confirmed only after their file parts and catalog are saved in the backup.")}
                     </p>
                 </form>
             )}
             {!recoveryOnly && !!state?.configured && (
                 <details className="channel-backup-details">
-                    <summary>Backup settings</summary>
+                    <summary>{t("Backup settings")}</summary>
                     <div className="channel-backup-actions">
                         <button
                             type="button"
@@ -1018,7 +1012,7 @@ export default function ChannelBackup({
                                 setIndependent(false);
                             }}
                         >
-                            Replace backup channel
+                            {t("Replace backup channel")}
                         </button>
                         <button
                             type="button"
@@ -1026,15 +1020,13 @@ export default function ChannelBackup({
                             disabled={blocked}
                             onClick={() => setDisableConfirm(true)}
                         >
-                            Disable automatic backup
+                            {t("Disable automatic backup")}
                         </button>
                     </div>
                     {disableConfirm && (
                         <div className="channel-backup-feedback">
                             <p>
-                                New changes will stop being copied. Keep the
-                                existing channels and recovery key; disabling
-                                does not replace a recovery plan.
+                                {t("New changes will stop being copied. Keep the existing channels and recovery key; disabling does not replace a recovery plan.")}
                             </p>
                             <div className="channel-backup-actions">
                                 <button
@@ -1043,7 +1035,7 @@ export default function ChannelBackup({
                                     disabled={demoMode || !!busy}
                                     onClick={() => action("disable")}
                                 >
-                                    Confirm disable
+                                    {t("Confirm disable")}
                                 </button>
                                 <button
                                     type="button"
@@ -1051,7 +1043,7 @@ export default function ChannelBackup({
                                     disabled={demoMode || !!busy}
                                     onClick={() => setDisableConfirm(false)}
                                 >
-                                    Keep enabled
+                                    {t("Keep enabled")}
                                 </button>
                             </div>
                         </div>
@@ -1063,11 +1055,11 @@ export default function ChannelBackup({
                 open={recoveryOpen}
                 onToggle={(event) => setRecoveryOpen(event.currentTarget.open)}
             >
-                <summary>Restore backup</summary>
+                <summary>{t("Restore backup")}</summary>
                 <p>
                     {recoveryOnly
-                        ? "Restore the saved drive data using either surviving channel. The source remains intact."
-                        : "Restore MongoDB or rebuild a lost main channel from a surviving channel. If only the backup channel was lost, replace it in Backup settings."}
+                        ? t("Restore the saved drive data using either surviving channel. The source remains intact.")
+                        : t("Restore MongoDB or rebuild a lost main channel from a surviving channel. If only the backup channel was lost, replace it in Backup settings.")}
                 </p>
                 {!candidate?.complete &&
                     !active &&
@@ -1076,8 +1068,7 @@ export default function ChannelBackup({
                             <form className="channel-backup-form" onSubmit={inspectFile}>
                                 {state?.file_restore_allowed === false && (
                                     <p>
-                                        Recovery-file restore is unavailable in demo mode.
-                                        Use a private installation for recovery.
+                                        {t("Recovery-file restore is unavailable in demo mode. Use a private installation for recovery.")}
                                     </p>
                                 )}
                                 <div className="channel-backup-fields">
@@ -1116,11 +1107,9 @@ export default function ChannelBackup({
                                     is separate. Inspection does not overwrite the drive.
                                 </p>
                                 <details>
-                                    <summary>Channel access changed?</summary>
+                                    <summary>{t("Channel access changed?")}</summary>
                                     <p>
-                                        TGDrive tries the channels and credentials in the file.
-                                        If a saved token was revoked, grant a replacement bot access
-                                        to the surviving channel and enter its token here.
+                                        {t("TGDrive tries the channels and credentials in the file. If a saved token was revoked, grant a replacement bot access to the surviving channel and enter its token here.")}
                                     </p>
                                     <div className="channel-backup-fields">
                                         <label>
@@ -1153,21 +1142,21 @@ export default function ChannelBackup({
                                     disabled={fileRestoreBlocked || !!busy || !recoveryFile || !key.trim()}
                                 >
                                     {busy === "inspect_file" ? <Spinner /> : <RefreshCw size={16} aria-hidden="true" />}
-                                    {busy === "inspect_file" ? "Checking backup…" : "Inspect backup"}
+                                    {busy === "inspect_file" ? t("Checking backup…") : t("Inspect backup")}
                                 </button>
                                 {busy === "inspect_file" && (
-                                    <p role="status">Keep this page open while the file is sent and its recovery data is checked.</p>
+                                    <p role="status">{t("Keep this page open while the file is sent and its recovery data is checked.")}</p>
                                 )}
                             </form>
                             <details className="channel-backup-details">
-                                <summary>Older backups: recover from a channel</summary>
+                                <summary>{t("Older backups: recover from a channel")}</summary>
                                 <form
                                     className="channel-backup-form"
                                     onSubmit={(event) => recover(event, false)}
                                 >
                                     <div className="channel-backup-fields">
                                         <label>
-                                            Surviving channel ID
+                                            {t("Surviving channel ID")}
                                             <input
                                                 inputMode="numeric"
                                                 autoComplete="off"
@@ -1181,8 +1170,7 @@ export default function ChannelBackup({
                                             />
                                         </label>
                                         <label>
-                                            Bot token with access to the surviving
-                                            channel
+                                            {t("Bot token with access to the surviving channel")}
                                             <input
                                                 type="password"
                                                 autoComplete="new-password"
@@ -1197,7 +1185,7 @@ export default function ChannelBackup({
                                             />
                                         </label>
                                         <label>
-                                            Saved recovery key
+                                            {t("Saved recovery key")}
                                             <input
                                                 type="password"
                                                 autoComplete="new-password"
@@ -1237,9 +1225,7 @@ export default function ChannelBackup({
                                         checkpoint.
                                     </p>
                                     <p id="checkpoint-id-help">
-                                        Leave the message ID empty to inspect the latest
-                                        pinned recovery copy. Inspecting does not
-                                        activate or overwrite a drive.
+                                        {t("Leave the message ID empty to inspect the latest pinned recovery copy. Inspecting does not activate or overwrite a drive.")}
                                     </p>
                                     <button
                                         type="submit"
@@ -1257,8 +1243,8 @@ export default function ChannelBackup({
                                             <RefreshCw size={16} />
                                         )}
                                         {busy === "inspect"
-                                            ? "Inspecting…"
-                                            : "Inspect recovery copy"}
+                                            ? t("Inspecting…")
+                                            : t("Inspect recovery copy")}
                                     </button>
                                 </form>
                             </details>
@@ -1268,16 +1254,16 @@ export default function ChannelBackup({
                     <div className="channel-backup-candidate">
                         <h3 tabIndex={-1}>
                             {candidate.complete
-                                ? "Recovered drive verified"
-                                : "Recovery copy found"}
+                                ? t("Recovered drive verified")
+                                : t("Recovery copy found")}
                         </h3>
                         <dl>
                             <div>
-                                <dt>Backup revision</dt>
+                                <dt>{t("Backup revision")}</dt>
                                 <dd>{candidate.revision}</dd>
                             </div>
                             <div>
-                                <dt>Completed files</dt>
+                                <dt>{t("Completed files")}</dt>
                                 <dd>
                                     {candidate.files.toLocaleString()} ·{" "}
                                     {formatBytes(candidate.bytes)}
@@ -1286,16 +1272,15 @@ export default function ChannelBackup({
                             <div>
                                 <dt>
                                     {candidate.complete
-                                        ? "Recovered channel"
-                                        : "Source channel"}
+                                        ? t("Recovered channel")
+                                        : t("Source channel")}
                                 </dt>
                                 <dd>{candidate.channel}</dd>
                             </div>
                         </dl>
                         {candidate.has_database === false && (
                             <p>
-                                This older channel recovery copy restores the catalog and
-                                supported settings. It does not contain the complete database.
+                                {t("This older channel recovery copy restores the catalog and supported settings. It does not contain the complete database.")}
                             </p>
                         )}
                         {!candidate.complete &&
@@ -1318,19 +1303,18 @@ export default function ChannelBackup({
                                             disabled={demoMode || !!busy}
                                         />
                                         <span>
-                                            Restore the database only on this
-                                            surviving channel
+                                            {t("Restore the database only on this surviving channel")}
                                         </span>
                                     </label>
                                     <p>
                                         {catalogOnly
-                                            ? "Files stay in this surviving channel, which becomes the main channel. TGDrive verifies every stored part before restoring the database. Enter a replacement main bot token only if the saved access needs to change."
-                                            : "Create an empty private main channel. Add the surviving bot and a separate main bot as administrators. TGDrive verifies their access before copying; the surviving backup files remain intact."}
+                                            ? t("Files stay in this surviving channel, which becomes the main channel. TGDrive verifies every stored part before restoring the database. Enter a replacement main bot token only if the saved access needs to change.")
+                                            : t("Create an empty private main channel. Add the surviving bot and a separate main bot as administrators. TGDrive verifies their access before copying; the surviving backup files remain intact.")}
                                     </p>
                                     <div className="channel-backup-fields">
                                         {!catalogOnly && (
                                             <label>
-                                                New main channel ID
+                                                {t("New main channel ID")}
                                                 <input
                                                     inputMode="numeric"
                                                     autoComplete="off"
@@ -1349,8 +1333,8 @@ export default function ChannelBackup({
                                         )}{" "}
                                         <label>
                                             {catalogOnly
-                                                ? "Replacement main bot token (optional)"
-                                                : "New main bot token"}
+                                                ? t("Replacement main bot token (optional)")
+                                                : t("New main bot token")}
                                             <input
                                                 type="password"
                                                 autoComplete="new-password"
@@ -1370,7 +1354,7 @@ export default function ChannelBackup({
                                             Type{" "}
                                             {catalogOnly
                                                 ? candidate.channel
-                                                : "the new main channel ID"}{" "}
+                                                : t("the new main channel ID")}{" "}
                                             to confirm
                                             <input
                                                 inputMode="numeric"
@@ -1388,12 +1372,9 @@ export default function ChannelBackup({
                                     </div>
                                     <p>
                                         {catalogOnly
-                                            ? "After activation this channel becomes the main channel. Check its independent backup status before relying on new protection."
-                                            : "Copying can take time."}{" "}
-                                        File changes are paused for recovery.
-                                        Your existing local database and
-                                        configuration are preserved until
-                                        activation.
+                                            ? t("After activation this channel becomes the main channel. Check its independent backup status before relying on new protection.")
+                                            : t("Copying can take time.")}{" "}
+                                        {t("File changes are paused for recovery. Your existing local database and configuration are preserved until activation.")}
                                     </p>
                                     <button
                                         type="submit"
@@ -1414,10 +1395,10 @@ export default function ChannelBackup({
                                             <RefreshCw size={16} />
                                         )}
                                         {busy === "recover"
-                                            ? "Starting recovery…"
+                                            ? t("Starting recovery…")
                                             : catalogOnly
-                                              ? "Verify and prepare database restore"
-                                              : "Copy to new main channel"}
+                                              ? t("Verify and prepare database restore")
+                                              : t("Copy to new main channel")}
                                     </button>
                                 </form>
                             )}
@@ -1467,8 +1448,8 @@ export default function ChannelBackup({
                                             <ShieldCheck size={16} />
                                         )}
                                         {busy === "activate"
-                                            ? "Activating…"
-                                            : "Activate recovered drive"}
+                                            ? t("Activating…")
+                                            : t("Activate recovered drive")}
                                     </button>
                                 </div>
                             )}
@@ -1480,7 +1461,7 @@ export default function ChannelBackup({
                     state.configured ||
                     state.recovery_candidate) && (
                     <details className="channel-backup-details">
-                        <summary>Activity and report</summary>
+                        <summary>{t("Activity and report")}</summary>
                         {report.length > 0 ? (
                             <ol className="channel-backup-report">
                                 {report.map((entry, index) => (
@@ -1499,7 +1480,7 @@ export default function ChannelBackup({
                                 ))}
                             </ol>
                         ) : (
-                            <p>No activity reported yet.</p>
+                            <p>{t("No activity reported yet.")}</p>
                         )}
                         <a
                             className="text-button"
@@ -1507,7 +1488,7 @@ export default function ChannelBackup({
                             download
                         >
                             <Download size={16} />
-                            Download report
+                            {t("Download report")}
                         </a>
                     </details>
                 )}
@@ -1517,7 +1498,7 @@ export default function ChannelBackup({
                 target="_blank"
                 rel="noopener noreferrer"
             >
-                Backup channel setup and recovery guide
+                {t("Backup channel setup and recovery guide")}
             </a>
         </section>
     );

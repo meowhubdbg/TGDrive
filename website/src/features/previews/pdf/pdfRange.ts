@@ -1,4 +1,5 @@
 import { readBoundedResponse } from "../previewIO";
+import { t } from "../../../shared/i18n";
 
 // PDF.js ChunkedStream allocates new Uint8Array(length), even in range mode.
 // Bound its source buffer as well as fetched data and visible-page rendering.
@@ -16,11 +17,11 @@ const MAX_QUEUED_RANGES = 256;
 export function checkPdfSize(size: number): void {
     if (!Number.isSafeInteger(size) || size <= 0)
         throw new Error(
-            "This PDF has an invalid size. Download the original instead.",
+            t("This PDF has an invalid size. Download the original instead."),
         );
     if (size > MAX_PDF_SOURCE_BYTES)
         throw new Error(
-            "PDF preview supports files up to 256 MiB to protect browser memory. Download the original to read larger files.",
+            t("PDF preview supports files up to 256 MiB to protect browser memory. Download the original to read larger files."),
         );
 }
 
@@ -59,12 +60,12 @@ export class PdfRangeReader {
             end > this.size
         )
             return Promise.reject(
-                new Error("The PDF requested an invalid byte range."),
+                new Error(t("The PDF requested an invalid byte range.")),
             );
         if (this.queue.length >= MAX_QUEUED_RANGES)
             return Promise.reject(
                 new Error(
-                    "This PDF requires too many simultaneous reads. Download the original instead.",
+                    t("This PDF requires too many simultaneous reads. Download the original instead."),
                 ),
             );
         return new Promise((resolve, reject) => {
@@ -123,10 +124,10 @@ export class PdfRangeReader {
                 await response.body?.cancel();
                 if ([401, 403, 404, 410].includes(response.status))
                     throw new Error(
-                        "This PDF is no longer available or access has expired. Close the preview and check the share link or sign in again.",
+                        t("This PDF is no longer available or access has expired. Close the preview and check the share link or sign in again."),
                     );
                 throw new Error(
-                    "PDF preview needs byte-range responses. Reload the preview or download the original; the server did not return the requested section.",
+                    t("PDF preview needs byte-range responses. Reload the preview or download the original; the server did not return the requested section."),
                 );
             }
             if (
@@ -135,7 +136,7 @@ export class PdfRangeReader {
             ) {
                 await response.body?.cancel();
                 throw new Error(
-                    "The PDF size or byte range changed. Close and reopen the preview.",
+                    t("The PDF size or byte range changed. Close and reopen the preview."),
                 );
             }
             const etag = response.headers.get("ETag");
@@ -143,7 +144,7 @@ export class PdfRangeReader {
             else if (etag !== this.etag) {
                 await response.body?.cancel();
                 throw new Error(
-                    "This PDF changed while reading. Close and reopen the preview.",
+                    t("This PDF changed while reading. Close and reopen the preview."),
                 );
             }
             const part = await readBoundedResponse(
@@ -154,7 +155,7 @@ export class PdfRangeReader {
             signal.throwIfAborted();
             if (part.byteLength !== stop - start)
                 throw new Error(
-                    "A PDF section arrived incomplete. Reload the preview or download the original.",
+                    t("A PDF section arrived incomplete. Reload the preview or download the original."),
                 );
             bytes.set(part, start - begin);
             this.received += part.byteLength;

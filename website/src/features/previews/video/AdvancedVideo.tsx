@@ -25,6 +25,7 @@ import {
 } from "./videoWatchProgress";
 import "./AdvancedVideo.css";
 import advancedStyles from "./AdvancedVideo.css?inline";
+import { t, useLanguage } from "../../../shared/i18n";
 
 let stylesInstalled = false;
 /** Compatibility adapter for pinned 0.4.1: retain strict style CSP and local fonts. */
@@ -38,7 +39,7 @@ function installLocalStyles(constructor: typeof MoviElement) {
         typeof original !== "function" ||
         !("adoptedStyleSheets" in ShadowRoot.prototype)
     )
-        throw new Error("Enhanced playback is unavailable in this browser.");
+        throw new Error(t("Enhanced playback is unavailable in this browser."));
     prototype.addStyles = function (shadow: ShadowRoot) {
         const sheets: CSSStyleSheet[] = [];
         // The library writes its static stylesheet and optional Google-font import
@@ -52,7 +53,7 @@ function installLocalStyles(constructor: typeof MoviElement) {
             appendChild(node: Node) {
                 if (!(node instanceof HTMLStyleElement))
                     throw new Error(
-                        "Unexpected enhanced-player style content.",
+                        t("Unexpected enhanced-player style content."),
                     );
                 const sheet = new CSSStyleSheet();
                 sheet.replaceSync(
@@ -338,6 +339,7 @@ export default function AdvancedVideo({
     playback: { current: { time: number; playing: boolean } | null };
     qualityControl?: VideoQualityControl;
 }) {
+    useLanguage();
     const host = useRef<HTMLDivElement>(null);
     const activePlayer = useRef<MoviElement | null>(null);
     const restorePlayerFocus = useRef(false);
@@ -536,7 +538,7 @@ export default function AdvancedVideo({
                 failed = true;
                 clearWaiting();
                 setPlaybackError(
-                    "The video could not play. Try again, or download it to watch on your device.",
+                    t("The video could not play. Try again, or download it to watch on your device."),
                 );
             }
         };
@@ -626,7 +628,7 @@ export default function AdvancedVideo({
                 Number.isFinite(player.duration) &&
                 player.duration > 0
             ) {
-                bar.title = "Loaded video (approximate)";
+                bar.title = t("Loaded video (approximate)");
                 bar.style.left =
                     (range ? (range.start / player.duration) * 100 : 0) + "%";
                 bar.style.width =
@@ -656,9 +658,9 @@ export default function AdvancedVideo({
                     codecRejected = true;
                     clearWaiting();
                     setPlaybackError(
-                        "This video’s codec" +
+                        t("This video’s codec") +
                             (codec === "unknown" ? "" : " (" + codec + ")") +
-                            " is not supported by the player on this device. Download the original to open it in a video app.",
+                            t(" is not supported by the player on this device. Download the original to open it in a video app."),
                     );
                     return;
                 }
@@ -786,7 +788,7 @@ export default function AdvancedVideo({
                 player.setAttribute("controlslist", "notimeline nospinner");
                 player.setAttribute(
                     "aria-label",
-                    "Enhanced video player for " + name,
+                    t("Enhanced video player for ") + name,
                 );
                 const saved = playback.current;
                 if (saved) {
@@ -1011,7 +1013,7 @@ export default function AdvancedVideo({
             if (posterSource) URL.revokeObjectURL(posterSource);
         };
     }, [fileId, src, posterUrl, name, playback, attempt]);
-    const copy = state.phase !== "ready" ? phaseCopy[state.phase] : null;
+    const copy = state.phase !== "ready" ? t(phaseCopy[state.phase]) : null;
     const loadingStatus =
         playbackError || (copy && showStatus) ? (
             <div
@@ -1033,14 +1035,14 @@ export default function AdvancedVideo({
                     >
                         {playbackError ? (
                             <>
-                                <h3>Can’t play this video</h3>
+                                <h3>{t("Can’t play this video")}</h3>
                                 <p>{playbackError}</p>
                             </>
                         ) : (
                             <div className="advanced-wait-label">
                                 <span
                                     role="progressbar"
-                                    aria-label="Loading video"
+                                    aria-label={t("Loading video")}
                                 >
                                     <LoaderCircle
                                         size={18}
@@ -1062,7 +1064,7 @@ export default function AdvancedVideo({
                                 <span>
                                     {formatBytes(transfer.received)} received
                                     {state.phase === "seeking"
-                                        ? " for this seek"
+                                        ? t(" for this seek")
                                         : ""}
                                 </span>
                                 {transfer.bytesPerSecond > 0 && (

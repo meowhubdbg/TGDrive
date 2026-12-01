@@ -46,6 +46,7 @@ import {
     sortDriveItems,
     type SortOrder,
 } from "./fileSorting";
+import { t, useLanguage } from "../../shared/i18n";
 
 function positionItemMenu(details: HTMLDetailsElement) {
     const panel = details.querySelector<HTMLElement>(".action-menu");
@@ -145,6 +146,7 @@ export default function FileBrowser({
     header?: ReactNode;
     searchQuery?: string;
 }) {
+    useLanguage();
     const [activeShares, setActiveShares] = useState<Share[]>([]);
     useEffect(() => {
         let ignore = false;
@@ -182,11 +184,11 @@ export default function FileBrowser({
     const sharing = (item: DriveItem) => {
         let path = itemPath(item);
         if (shareIndex.ids.has(item.id) || shareIndex.paths.has(path))
-            return "Shared by Link";
+            return t("Shared by Link");
         while (path.includes("/")) {
             path = path.slice(0, path.lastIndexOf("/"));
             if (shareIndex.paths.has(path))
-                return "Shared Through Parent Folder";
+                return t("Shared Through Parent Folder");
         }
         return "";
     };
@@ -442,7 +444,7 @@ export default function FileBrowser({
                                 <label className="grid-select-all file-checkbox-target">
                                     <input
                                         type="checkbox"
-                                        aria-label="Select All Files on This Page"
+                                        aria-label={t("Select All Files on This Page")}
                                         checked={
                                             visibleItems.length > 0 &&
                                             visibleItems.every((item) =>
@@ -499,20 +501,20 @@ export default function FileBrowser({
                                     <button
                                         className="text-button file-bulk-action"
                                         disabled={!chosen.length}
-                                        aria-label="Restore"
-                                        title="Restore"
+                                        aria-label={t("Restore")}
+                                        title={t("Restore")}
                                         onClick={() =>
                                             onAction("restore", chosen)
                                         }
                                     >
                                         <RefreshCw size={16} />{" "}
-                                        <span>Restore</span>
+                                        <span>{t("Restore")}</span>
                                     </button>
                                     <button
                                         className="text-button danger-text file-bulk-action"
                                         disabled={!chosen.length}
-                                        aria-label="Delete Permanently"
-                                        title="Delete Permanently"
+                                        aria-label={t("Delete Permanently")}
+                                        title={t("Delete Permanently")}
                                         onClick={() =>
                                             showDialog({
                                                 type: "delete",
@@ -521,7 +523,7 @@ export default function FileBrowser({
                                         }
                                     >
                                         <Trash2 size={16} />{" "}
-                                        <span>Delete Permanently</span>
+                                        <span>{t("Delete Permanently")}</span>
                                     </button>
                                 </>
                             ) : (
@@ -535,8 +537,8 @@ export default function FileBrowser({
                                                 (item) => item.read_only,
                                             )
                                         }
-                                        aria-label="Create ZIP"
-                                        title="Create ZIP"
+                                        aria-label={t("Create ZIP")}
+                                        title={t("Create ZIP")}
                                         onClick={() =>
                                             showDialog({
                                                 type: "archive",
@@ -545,13 +547,13 @@ export default function FileBrowser({
                                         }
                                     >
                                         <Archive size={16} aria-hidden="true" />{" "}
-                                        <span>Create ZIP</span>
+                                        <span>{t("Create ZIP")}</span>
                                     </button>
                                     <button
                                         className="text-button file-bulk-action"
                                         disabled={!chosen.length}
-                                        aria-label="Move"
-                                        title="Move"
+                                        aria-label={t("Move")}
+                                        title={t("Move")}
                                         onClick={() =>
                                             showDialog({
                                                 type: "move",
@@ -559,18 +561,18 @@ export default function FileBrowser({
                                             })
                                         }
                                     >
-                                        <Move size={16} /> <span>Move</span>
+                                        <Move size={16} /> <span>{t("Move")}</span>
                                     </button>
                                     <button
                                         className="text-button file-bulk-action"
                                         disabled={!chosen.length}
-                                        aria-label="Trash"
-                                        title="Trash"
+                                        aria-label={t("Trash")}
+                                        title={t("Trash")}
                                         onClick={() =>
                                             onAction("trash", chosen)
                                         }
                                     >
-                                        <Trash2 size={16} /> <span>Trash</span>
+                                        <Trash2 size={16} /> <span>{t("Trash")}</span>
                                     </button>
                                 </>
                             )}
@@ -580,27 +582,27 @@ export default function FileBrowser({
                             <span className="file-item-count">
                                 {searchPagination
                                     ? allItems.length
-                                        ? "Showing " +
+                                        ? t("Showing ") +
                                           (searchPagination.offset + 1) +
                                           "–" +
                                           (searchPagination.offset +
                                               allItems.length) +
                                           (searchPagination.hasMore
-                                              ? " · More available"
+                                              ? t(" · More available")
                                               : "")
-                                        : "No Results"
+                                        : t("No Results")
                                     : allItems.length +
                                       (allItems.length === 1
-                                          ? " item"
-                                          : " items")}
-                                {isPublic ? " · Read-only" : ""}
+                                          ? t(" item")
+                                          : t(" items"))}
+                                {isPublic ? t(" · Read-only") : ""}
                             </span>
                             <div className="file-toolbar-actions">
                                 {!isPublic && (
                                     <button
                                         type="button"
                                         className="text-button file-selection-toggle"
-                                        title="Select files and folders"
+                                        title={t("Select files and folders")}
                                         aria-pressed={selectionMode}
                                         onClick={() => {
                                             setSelectionMode(!selectionMode);
@@ -612,7 +614,7 @@ export default function FileBrowser({
                                             aria-hidden="true"
                                         />
                                         <span>
-                                            {selectionMode ? "Done" : "Select"}
+                                            {selectionMode ? t("Done") : t("Select")}
                                         </span>
                                     </button>
                                 )}
@@ -630,13 +632,13 @@ export default function FileBrowser({
                     <div
                         className="file-view-toggle"
                         role="group"
-                        aria-label="File view"
+                        aria-label={t("File view")}
                     >
                         <button
                             type="button"
                             className="icon-button"
-                            aria-label="List view"
-                            title="List view"
+                            aria-label={t("List view")}
+                            title={t("List view")}
                             aria-pressed={layout === "list"}
                             onClick={() => setView("list")}
                         >
@@ -645,8 +647,8 @@ export default function FileBrowser({
                         <button
                             type="button"
                             className="icon-button"
-                            aria-label="Grid view"
-                            title="Grid view"
+                            aria-label={t("Grid view")}
+                            title={t("Grid view")}
                             aria-pressed={layout === "grid"}
                             onClick={() => setView("grid")}
                         >
@@ -660,9 +662,7 @@ export default function FileBrowser({
                     className="settings-help demo-files-read-only-note"
                     role="note"
                 >
-                    Demo Files is read-only. You can open, preview and download
-                    these files. Use My Files to upload files, create folders
-                    and try changes.
+                    {t("Demo Files is read-only. You can open, preview and download these files. Use My Files to upload files, create folders and try changes.")}
                 </p>
             )}
             <div
@@ -671,15 +671,15 @@ export default function FileBrowser({
                     (layout === "grid" ? " file-grid-scroll" : "")
                 }
                 tabIndex={0}
-                aria-label="File list"
+                aria-label={t("File list")}
             >
                 {error ? (
                     <div className="empty-state">
                         <AlertCircle size={38} />
                         <h2>
                             {isPublic
-                                ? "Shared Folder Unavailable"
-                                : "Could Not Load Your Files"}
+                                ? t("Shared Folder Unavailable")
+                                : t("Could Not Load Your Files")}
                         </h2>
                         <p role="alert">{error}</p>
                         <button
@@ -688,7 +688,7 @@ export default function FileBrowser({
                             onClick={onReload}
                         >
                             {refreshing && <Spinner />}
-                            {refreshing ? "Refreshing…" : "Try Again"}
+                            {refreshing ? t("Refreshing…") : t("Try Again")}
                         </button>
                     </div>
                 ) : loading ? (
@@ -701,28 +701,28 @@ export default function FileBrowser({
                         <h2>
                             {isStarred
                                 ? searchQuery
-                                    ? "No Matching Starred Items"
-                                    : "No Starred Items Yet"
+                                    ? t("No Matching Starred Items")
+                                    : t("No Starred Items Yet")
                                 : isTrash && searchQuery
-                                  ? "No Matching Trashed Items"
+                                  ? t("No Matching Trashed Items")
                                   : isTrash
-                                    ? "Trash Is Empty"
+                                    ? t("Trash Is Empty")
                                     : isSearch
-                                      ? "No Matching Files or Folders"
-                                      : "Nothing Here Yet"}
+                                      ? t("No Matching Files or Folders")
+                                      : t("Nothing Here Yet")}
                         </h2>
                         <p>
                             {isStarred
-                                ? "Star a file or folder from its actions menu to find it here."
+                                ? t("Star a file or folder from its actions menu to find it here.")
                                 : isTrash && searchQuery
-                                  ? "Try another name or clear the search. This search stays in Trash."
+                                  ? t("Try another name or clear the search. This search stays in Trash.")
                                   : isTrash
-                                    ? "Items you trash stay here until you restore or permanently delete them."
+                                    ? t("Items you trash stay here until you restore or permanently delete them.")
                                     : isSearch
-                                      ? "Try another file or folder name."
+                                      ? t("Try another file or folder name.")
                                       : isPublic
-                                        ? "The owner has not added any files to this folder."
-                                        : "Upload your first file or create a folder to get started."}
+                                        ? t("The owner has not added any files to this folder.")
+                                        : t("Upload your first file or create a folder to get started.")}
                         </p>
                         {!isPublic && !isTrash && !isSearch && !isStarred && (
                             <button
@@ -763,7 +763,7 @@ export default function FileBrowser({
                                                                     <label className="file-checkbox-target">
                                                                         <input
                                                                             type="checkbox"
-                                                                            aria-label="Select All Files on This Page"
+                                                                            aria-label={t("Select All Files on This Page")}
                                                                             ref={(
                                                                                 input,
                                                                             ) => {
@@ -831,7 +831,7 @@ export default function FileBrowser({
                                                     <button
                                                         type="button"
                                                         className="column-sort-button"
-                                                        aria-label="Sort by Name"
+                                                        aria-label={t("Sort by Name")}
                                                         onClick={() => {
                                                             setSort(
                                                                 "name",
@@ -870,7 +870,7 @@ export default function FileBrowser({
                                                 <button
                                                     type="button"
                                                     className="column-sort-button"
-                                                    aria-label="Sort by Date Added"
+                                                    aria-label={t("Sort by Date Added")}
                                                     onClick={() => {
                                                         setSort(
                                                             "modified",
@@ -879,7 +879,7 @@ export default function FileBrowser({
                                                         setPage(0);
                                                     }}
                                                 >
-                                                    Added
+                                                    {t("Added")}
                                                 </button>
                                             </th>
                                             <th
@@ -896,13 +896,13 @@ export default function FileBrowser({
                                                 <button
                                                     type="button"
                                                     className="column-sort-button"
-                                                    aria-label="Sort by File Size"
+                                                    aria-label={t("Sort by File Size")}
                                                     onClick={() => {
                                                         setSort("size", true);
                                                         setPage(0);
                                                     }}
                                                 >
-                                                    Size
+                                                    {t("Size")}
                                                 </button>
                                             </th>
                                             <th
@@ -910,7 +910,7 @@ export default function FileBrowser({
                                                 className="actions-cell"
                                             >
                                                 <span className="sr-only">
-                                                    Actions
+                                                    {t("Actions")}
                                                 </span>
                                             </th>
                                         </tr>
@@ -919,7 +919,7 @@ export default function FileBrowser({
                                 <CollectionBody
                                     aria-label={
                                         layout === "grid"
-                                            ? "Files and folders"
+                                            ? t("Files and folders")
                                             : undefined
                                     }
                                 >
@@ -980,7 +980,7 @@ export default function FileBrowser({
                                                                         <input
                                                                             type="checkbox"
                                                                             aria-label={
-                                                                                "Select " +
+                                                                                t("Select ") +
                                                                                 item.name
                                                                             }
                                                                             checked={selected.has(
@@ -1044,7 +1044,7 @@ export default function FileBrowser({
                                                                         {item.read_only && (
                                                                             <span
                                                                                 className="file-status-label demo-files-read-only-label"
-                                                                                title="Read-only in the public demo"
+                                                                                title={t("Read-only in the public demo")}
                                                                             >
                                                                                 Read-only
                                                                             </span>
@@ -1052,7 +1052,7 @@ export default function FileBrowser({
                                                                         {!isStarred &&
                                                                             item.starred && (
                                                                                 <span className="file-status-label">
-                                                                                    Starred
+                                                                                    {t("Starred")}
                                                                                 </span>
                                                                             )}
                                                                         {!isTrash &&
@@ -1068,7 +1068,7 @@ export default function FileBrowser({
                                                                                         item,
                                                                                     )}
                                                                                 >
-                                                                                    Shared
+                                                                                    {t("Shared")}
                                                                                 </span>
                                                                             )}
                                                                     </span>
@@ -1077,7 +1077,7 @@ export default function FileBrowser({
                                                         <span className="file-size-mobile">
                                                             {item.type ===
                                                             "folder"
-                                                                ? "Folder"
+                                                                ? t("Folder")
                                                                 : formatBytes(
                                                                       item.size,
                                                                   )}
@@ -1088,16 +1088,16 @@ export default function FileBrowser({
                                                             <span
                                                                 className="search-result-location"
                                                                 title={[
-                                                                    "My Files",
+                                                                    t("My Files"),
                                                                     ...(item.parent_names ||
                                                                         []),
                                                                 ].join(" / ")}
                                                             >
                                                                 {isTrash
-                                                                    ? "Deleted from: "
+                                                                    ? t("Deleted from: ")
                                                                     : ""}
                                                                 {[
-                                                                    "My Files",
+                                                                    t("My Files"),
                                                                     ...(item.parent_names ||
                                                                         []),
                                                                 ].join(" / ")}
@@ -1107,7 +1107,7 @@ export default function FileBrowser({
                                                     {item.type === "folder" &&
                                                         layout !== "grid" && (
                                                             <span className="sr-only">
-                                                                Folder
+                                                                {t("Folder")}
                                                             </span>
                                                         )}
                                                 </div>
@@ -1118,7 +1118,7 @@ export default function FileBrowser({
                                             <Cell className="size-cell">
                                                 {item.type === "folder"
                                                     ? layout === "grid"
-                                                        ? "Folder"
+                                                        ? t("Folder")
                                                         : "—"
                                                     : formatBytes(item.size)}
                                             </Cell>
@@ -1157,8 +1157,8 @@ export default function FileBrowser({
                                                         aria-label={
                                                             (item.type ===
                                                             "file"
-                                                                ? "Download "
-                                                                : "Open ") +
+                                                                ? t("Download ")
+                                                                : t("Open ")) +
                                                             item.name
                                                         }
                                                         onClick={
@@ -1201,7 +1201,7 @@ export default function FileBrowser({
                                                         <summary
                                                             className="icon-button"
                                                             aria-label={
-                                                                "Actions for " +
+                                                                t("Actions for ") +
                                                                 item.name
                                                             }
                                                         >
@@ -1270,7 +1270,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Open
+                                                                        {t("Open")}
                                                                     </button>
                                                                     {item.type ===
                                                                         "file" && (
@@ -1295,7 +1295,7 @@ export default function FileBrowser({
                                                                                         16
                                                                                     }
                                                                                 />{" "}
-                                                                                Download
+                                                                                {t("Download")}
                                                                             </a>
                                                                             <button
                                                                                 role="menuitem"
@@ -1313,13 +1313,11 @@ export default function FileBrowser({
                                                                                         16
                                                                                     }
                                                                                 />{" "}
-                                                                                Copy
-                                                                                Download
-                                                                                Link
+                                                                                {t("Copy Download Link")}
                                                                             </button>
                                                                             <button
                                                                                 role="menuitem"
-                                                                                title="Cache the whole file on the server for faster streaming and downloads"
+                                                                                title={t("Cache the whole file on the server for faster streaming and downloads")}
                                                                                 onClick={() =>
                                                                                     showDialog(
                                                                                         {
@@ -1335,8 +1333,7 @@ export default function FileBrowser({
                                                                                     }
                                                                                     aria-hidden="true"
                                                                                 />{" "}
-                                                                                Preload
-                                                                                file
+                                                                                {t("Preload file")}
                                                                             </button>
                                                                         </>
                                                                     )}
@@ -1360,8 +1357,8 @@ export default function FileBrowser({
                                                                                 }
                                                                             />
                                                                             {item.starred
-                                                                                ? "Remove from Starred"
-                                                                                : "Add to Starred"}
+                                                                                ? t("Remove from Starred")
+                                                                                : t("Add to Starred")}
                                                                         </button>
                                                                     )}
                                                                     {isExtractableArchive(
@@ -1387,8 +1384,7 @@ export default function FileBrowser({
                                                                                 }
                                                                                 aria-hidden="true"
                                                                             />{" "}
-                                                                            Extract
-                                                                            archive
+                                                                            {t("Extract archive")}
                                                                         </button>
                                                                     )}
                                                                     <button
@@ -1431,7 +1427,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Rename
+                                                                        {t("Rename")}
                                                                     </button>
                                                                     <button
                                                                         onClick={() =>
@@ -1467,8 +1463,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Share
-                                                                        Link
+                                                                        {t("Share Link")}
                                                                     </button>
                                                                     <button
                                                                         className="danger-text"
@@ -1487,8 +1482,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Move to
-                                                                        Trash
+                                                                        {t("Move to Trash")}
                                                                     </button>
                                                                 </>
                                                             )}
@@ -1516,7 +1510,7 @@ export default function FileBrowser({
                                         disabled={!searchPagination.offset}
                                         onClick={searchPagination.onPrevious}
                                     >
-                                        Previous Results
+                                        {t("Previous Results")}
                                     </button>
                                     <button
                                         type="button"
@@ -1524,7 +1518,7 @@ export default function FileBrowser({
                                         disabled={!searchPagination.hasMore}
                                         onClick={searchPagination.onNext}
                                     >
-                                        Next Results
+                                        {t("Next Results")}
                                     </button>
                                 </div>
                             )}
@@ -1541,7 +1535,7 @@ export default function FileBrowser({
                                 <button
                                     className="icon-button"
                                     disabled={!page}
-                                    aria-label="Previous Page"
+                                    aria-label={t("Previous Page")}
                                     onClick={() => {
                                         setPage(page - 1);
                                         setSelected(new Set());
@@ -1554,7 +1548,7 @@ export default function FileBrowser({
                                     disabled={
                                         (page + 1) * 100 >= allItems.length
                                     }
-                                    aria-label="Next Page"
+                                    aria-label={t("Next Page")}
                                     onClick={() => {
                                         setPage(page + 1);
                                         setSelected(new Set());

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../../shared/api";
 import { Spinner } from "../../../shared/components";
 import { loadBookImage, type ImageProgress } from "./bookImage";
+import { t, useLanguage } from "../../../shared/i18n";
 
 export default function BookImage({
     id,
@@ -14,6 +15,7 @@ export default function BookImage({
     alt: string;
     eager?: boolean;
 }) {
+    useLanguage();
     const container = useRef<HTMLSpanElement>(null);
     const [visible, setVisible] = useState(eager);
     const [placeholderHeight, setPlaceholderHeight] = useState(48);
@@ -70,7 +72,7 @@ export default function BookImage({
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
     }, [src, attempt, visible]);
-    const amount = (progress.received / 1024 / 1024).toFixed(1) + " MiB";
+    const amount = (progress.received / 1024 / 1024).toFixed(1) + t(" MiB");
     return (
         <span
             id={id}
@@ -87,10 +89,10 @@ export default function BookImage({
                 <span className="book-image-status" role="status">
                     <Spinner />
                     {progress.retrying
-                        ? "Connection interrupted. Retrying page…"
+                        ? t("Connection interrupted. Retrying page…")
                         : url
-                          ? "Displaying page…"
-                          : "Loading page…"}
+                          ? t("Displaying page…")
+                          : t("Loading page…")}
                     {progress.received > 0 && (
                         <span>
                             {amount}
@@ -98,7 +100,7 @@ export default function BookImage({
                                 ? " / " +
                                   (progress.total / 1024 / 1024).toFixed(1) +
                                   " MiB"
-                                : " received"}
+                                : t(" received")}
                         </span>
                     )}
                 </span>
@@ -111,7 +113,7 @@ export default function BookImage({
                         className="text-button"
                         onClick={() => setAttempt((n) => n + 1)}
                     >
-                        Retry image
+                        {t("Retry image")}
                     </button>
                 </span>
             )}
@@ -124,7 +126,7 @@ export default function BookImage({
                     onLoad={() => setReady(true)}
                     onError={() =>
                         setError(
-                            "The browser could not decode this image. Download the original to open it in another reader.",
+                            t("The browser could not decode this image. Download the original to open it in another reader."),
                         )
                     }
                 />

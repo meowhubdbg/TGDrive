@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TransferMetrics } from "./TransferPanel";
 import type { Transfer } from "./transfers";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const item: Transfer = {
     key: "sample",

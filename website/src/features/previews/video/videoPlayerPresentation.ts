@@ -1,4 +1,5 @@
 import type { MoviElement } from "movi-player/element/slim";
+import { t } from "../../../shared/i18n";
 
 type PresentationPlayer = {
     shadowRoot: ShadowRoot | null;
@@ -48,8 +49,8 @@ function updateCompactActions(player: PresentationPlayer) {
     if (!shadow || !root) return;
     const compact = compactPlayer(player);
     const actions = [
-        ["pip", "Picture in picture", ".movi-pip-btn"],
-        ["chapters", "Chapters", ".movi-chapter-pill"],
+        ["pip", t("Picture in picture"), ".movi-pip-btn"],
+        ["chapters", t("Chapters"), ".movi-chapter-pill"],
     ];
     for (const [action, label, selector] of actions) {
         const control = shadow.querySelector<HTMLButtonElement>(selector);
@@ -197,7 +198,7 @@ const qualityViews = new WeakMap<PresentationPlayer, QualityView>();
 function qualityOptions(control: VideoQualityControl) {
     const seen = new Set(["original"]);
     return [
-        { id: "original", label: "Original" },
+        { id: "original", label: t("Original") },
         ...control.variants.filter((variant) => {
             if (seen.has(variant.id)) return false;
             seen.add(variant.id);
@@ -237,7 +238,7 @@ function updateQualityRow(player: PresentationPlayer) {
             }
             const label = document.createElement("span");
             label.className = "movi-settings-row-label";
-            label.textContent = "Quality";
+            label.textContent = t("Quality");
             const value = document.createElement("span");
             value.className = "movi-settings-row-value";
             button.append(label, value);
@@ -247,7 +248,7 @@ function updateQualityRow(player: PresentationPlayer) {
     }
     row.dataset.advancedQuality = "true";
     row.removeAttribute("aria-disabled");
-    row.setAttribute("aria-label", "Quality");
+    row.setAttribute("aria-label", t("Quality"));
     if (!row.querySelector(".movi-settings-chevron")) {
         const chevron = root.querySelector(
             '.movi-settings-row[data-page="speed"] .movi-settings-chevron',
@@ -257,7 +258,7 @@ function updateQualityRow(player: PresentationPlayer) {
     setText(
         row.querySelector(".movi-settings-row-value"),
         qualityOptions(control).find((option) => option.id === control.selected)
-            ?.label || "Original",
+            ?.label || t("Original"),
     );
 }
 
@@ -278,7 +279,7 @@ function updateQualityChoices(player: PresentationPlayer) {
         const list = document.createElement("div");
         list.className = "advanced-quality-list";
         list.setAttribute("role", "group");
-        list.setAttribute("aria-label", "Video quality");
+        list.setAttribute("aria-label", t("Video quality"));
         const nativeList =
             body.querySelector<HTMLElement>(".movi-quality-list");
         view = {
@@ -498,7 +499,7 @@ export function installVideoPresentation(constructor: typeof MoviElement) {
         if (!this.isTimelineOpen()) return;
         const panel = root.querySelector<HTMLElement>(".movi-timeline-panel");
         panel?.setAttribute("role", "region");
-        panel?.setAttribute("aria-label", "Chapters");
+        panel?.setAttribute("aria-label", t("Chapters"));
         (
             root.querySelector<HTMLElement>(".movi-timeline-current") ||
             root.querySelector<HTMLElement>(".movi-timeline-item")
@@ -549,7 +550,7 @@ export function attachVideoPresentation(player: MoviElement): () => void {
         }
         if (
             openMenu &&
-            (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
+            (["ArrowDown", "ArrowUp", t("Home"), t("End")].includes(event.key) ||
                 (timelineMenu &&
                     ["ArrowLeft", "ArrowRight"].includes(event.key)))
         ) {

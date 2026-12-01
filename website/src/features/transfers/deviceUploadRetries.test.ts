@@ -3,6 +3,9 @@ import { stubDeviceLocks } from "./transferTestLocks";
 import { TransferManager } from "./transfers";
 import type { Job } from "../../shared/types";
 import type { UploadChunkTransport } from "./uploadTransport";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const managers: TransferManager[] = [];
 type PendingChunk = {

@@ -10,6 +10,7 @@ import {
     extractionFolderName,
 } from "./archiveApi";
 import "./ArchiveDialog.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export type ArchiveDialogState =
     | { type: "archive"; items: DriveItem[] }
@@ -26,6 +27,7 @@ export default function ArchiveDialog({
     onClose: () => void;
     onNotice: (message: string, error?: boolean) => void;
 }) {
+    useLanguage();
     const extracting = dialog.type === "extract";
     const items = extracting ? [dialog.item] : dialog.items;
     const parent = items[0].path || "/";
@@ -34,10 +36,10 @@ export default function ArchiveDialog({
         : destination;
     const targetLabel =
         target === "/"
-            ? "My Files"
+            ? t("My Files")
             : target === parent && items[0].parent_names?.length
-              ? ["My Files", ...(items[0].parent_names || [])].join(" / ")
-              : "Current folder";
+              ? [t("My Files"), ...(items[0].parent_names || [])].join(" / ")
+              : t("Current folder");
     const [name, setName] = useState(() =>
         extracting
             ? extractionFolderName(dialog.item.name)
@@ -77,8 +79,8 @@ export default function ArchiveDialog({
             );
             onNotice(
                 extracting
-                    ? "Extraction queued. Track progress in Transfers. You can close this tab."
-                    : "ZIP creation queued. Track progress in Transfers, then download the ZIP from your drive. You can close this tab.",
+                    ? t("Extraction queued. Track progress in Transfers. You can close this tab.")
+                    : t("ZIP creation queued. Track progress in Transfers, then download the ZIP from your drive. You can close this tab."),
             );
             onClose();
         } catch (cause) {
@@ -88,7 +90,7 @@ export default function ArchiveDialog({
             ) {
                 setExposure(true);
                 setError(
-                    "This folder has a public link. Confirm below to make the output accessible through that link.",
+                    t("This folder has a public link. Confirm below to make the output accessible through that link."),
                 );
             } else setError(errorMessage(cause));
         } finally {
@@ -97,7 +99,7 @@ export default function ArchiveDialog({
     };
     return (
         <Modal
-            title={extracting ? "Extract archive" : "Create ZIP"}
+            title={extracting ? t("Extract archive") : t("Create ZIP")}
             initialFocus="#archive-name"
             onClose={close}
         >
@@ -110,20 +112,20 @@ export default function ArchiveDialog({
                 <p className="archive-source">
                     {items.length === 1
                         ? items[0].name
-                        : items.length + " selected files and folders"}
+                        : items.length + t(" selected files and folders")}
                 </p>
                 <p>
                     {extracting
-                        ? "Extract the archive’s files and folders into your drive. The original is kept."
-                        : "Save one ZIP in your drive to download these items together. Original files and folders are kept."}
+                        ? t("Extract the archive’s files and folders into your drive. The original is kept.")
+                        : t("Save one ZIP in your drive to download these items together. Original files and folders are kept.")}
                 </p>
                 <p className="archive-location">
-                    {extracting ? "Extract in: " : "Save in: "}
+                    {extracting ? t("Extract in: ") : t("Save in: ")}
                     <strong>{targetLabel}</strong>
                 </p>
                 {extracting && (
                     <fieldset className="archive-destination-options">
-                        <legend>Destination</legend>
+                        <legend>{t("Destination")}</legend>
                         <label className="check-field">
                             <input
                                 type="radio"
@@ -133,7 +135,7 @@ export default function ArchiveDialog({
                                 disabled={busy}
                                 onChange={() => setNewFolder(true)}
                             />
-                            <span>New folder</span>
+                            <span>{t("New folder")}</span>
                         </label>
                         <label className="check-field">
                             <input
@@ -144,14 +146,14 @@ export default function ArchiveDialog({
                                 disabled={busy}
                                 onChange={() => setNewFolder(false)}
                             />
-                            <span>This folder</span>
+                            <span>{t("This folder")}</span>
                         </label>
                     </fieldset>
                 )}
                 {(!extracting || newFolder) && (
                     <>
                         <label htmlFor="archive-name">
-                            {extracting ? "New folder name" : "ZIP name"}
+                            {extracting ? t("New folder name") : t("ZIP name")}
                         </label>
                         <input
                             id="archive-name"
@@ -165,9 +167,7 @@ export default function ArchiveDialog({
                     </>
                 )}
                 <p id="archive-hint" className="muted">
-                    Existing items are never overwritten. Matching names get a
-                    numbered copy. Progress and failures appear in Transfers;
-                    work continues on the server after you close this tab.
+                    {t("Existing items are never overwritten. Matching names get a numbered copy. Progress and failures appear in Transfers; work continues on the server after you close this tab.")}
                 </p>
                 {extracting && (
                     <>
@@ -176,9 +176,7 @@ export default function ArchiveDialog({
                             TAR), GZip, BZip2, XZ and Zstandard.
                         </p>
                         <p className="muted">
-                            Password-protected or split archives, and archives
-                            containing empty files, are not supported. Empty
-                            folders are kept.
+                            {t("Password-protected or split archives, and archives containing empty files, are not supported. Empty folders are kept.")}
                         </p>
                     </>
                 )}
@@ -192,8 +190,7 @@ export default function ArchiveDialog({
                             onChange={(event) => setAllow(event.target.checked)}
                         />
                         <span>
-                            I understand that files created here may become
-                            public.
+                            {t("I understand that files created here may become public.")}
                         </span>
                     </label>
                 )}
@@ -221,7 +218,7 @@ export default function ArchiveDialog({
                         ) : (
                             <Archive size={16} aria-hidden="true" />
                         )}
-                        {extracting ? "Extract archive" : "Create ZIP"}
+                        {extracting ? t("Extract archive") : t("Create ZIP")}
                     </button>
                 </div>
             </form>

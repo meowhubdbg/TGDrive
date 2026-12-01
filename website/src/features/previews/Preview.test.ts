@@ -9,6 +9,9 @@ import {
 } from "./Preview";
 import { fileUrl } from "../../shared/types";
 import { api } from "../../shared/api";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 const viewerLoaders = vi.hoisted(
     () => [] as Parameters<(typeof import("react"))["lazy"]>[0][],
 );

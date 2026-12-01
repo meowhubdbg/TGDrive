@@ -39,6 +39,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.mjs?worker&url";
 import { ErrorNotice, Spinner } from "../../../shared/components";
 import { errorMessage } from "../../../shared/api";
 import "./PdfPreview.css";
+import { t, useLanguage } from "../../../shared/i18n";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 const OVERSCAN_PAGE_TARGET = 5;
@@ -67,7 +68,7 @@ function pageSize(page: PDFPageProxy): PageSize {
         height <= 0
     )
         throw new Error(
-            "This PDF page has invalid dimensions. Download the original instead.",
+            t("This PDF page has invalid dimensions. Download the original instead."),
         );
     return { width, height };
 }
@@ -151,6 +152,7 @@ function PdfPage({
     onReady: () => void;
     received: number;
 }) {
+    useLanguage();
     const canvas = useRef<HTMLCanvasElement>(null);
     const textContainer = useRef<HTMLDivElement>(null);
     const [busy, setBusy] = useState(true);
@@ -264,7 +266,7 @@ function PdfPage({
             className="pdf-page"
             data-page-number={number}
             role="group"
-            aria-label={"Page " + number}
+            aria-label={t("Page ") + number}
             aria-busy={busy}
             style={{
                 top: frame.top,
@@ -287,27 +289,26 @@ function PdfPage({
                 <div className="pdf-page-error">
                     <ErrorNotice message={error} />
                     <p>
-                        Download the original to open this page on your device.
+                        {t("Download the original to open this page on your device.")}
                     </p>
                 </div>
             )}
             {textUnavailable && (
                 <span className="sr-only">
-                    Text selection is unavailable on this page. Download the
-                    original for other reading options.
+                    {t("Text selection is unavailable on this page. Download the original for other reading options.")}
                 </span>
             )}
             <canvas
                 ref={canvas}
                 role="img"
-                aria-label={name + ", page " + number}
+                aria-label={name + t(", page ") + number}
                 hidden={busy || !!error}
             />
             <div
                 ref={textContainer}
                 className="pdf-text-layer"
                 role="group"
-                aria-label={"Selectable text, page " + number}
+                aria-label={t("Selectable text, page ") + number}
                 hidden={busy || !!error}
             />
         </div>
@@ -325,6 +326,7 @@ export default function PdfPreview({
     size: number;
     toolbarTarget: HTMLElement | null;
 }) {
+    useLanguage();
     const [toolsOpen, setToolsOpen] = useState(false);
     const tools = useRef<HTMLDivElement>(null);
     const toolsToggle = useRef<HTMLButtonElement>(null);
@@ -452,7 +454,7 @@ export default function PdfPreview({
         setPasswordChallenge(null);
         setPassword("");
         providePassword.current = null;
-        cancelOpening.current = () => fail(new Error("PDF opening cancelled."));
+        cancelOpening.current = () => fail(new Error(t("PDF opening cancelled.")));
         setDocument(null);
         setSizes(new Map());
         setZoom(null);
@@ -512,7 +514,7 @@ export default function PdfPreview({
             const loaded = await task.promise;
             if (loaded.numPages > MAX_PDF_PAGES)
                 throw new Error(
-                    "PDF preview is limited to 10,000 pages. Download the original instead.",
+                    t("PDF preview is limited to 10,000 pages. Download the original instead."),
                 );
             const first = await loaded.getPage(1);
             if (controller.signal.aborted) return;
@@ -692,11 +694,11 @@ export default function PdfPreview({
                         <div
                             className="reader-navigation"
                             role="group"
-                            aria-label="Page navigation"
+                            aria-label={t("Page navigation")}
                         >
                             <button
                                 className="icon-button"
-                                aria-label="Previous page"
+                                aria-label={t("Previous page")}
                                 disabled={!document || current === 0}
                                 onClick={() => {
                                     scroll.current?.scrollTo({
@@ -712,7 +714,7 @@ export default function PdfPreview({
                                 className="sr-only"
                                 htmlFor={toolsId + "-page"}
                             >
-                                Page
+                                {t("Page")}
                             </label>
                             <select
                                 id={toolsId + "-page"}
@@ -740,8 +742,8 @@ export default function PdfPreview({
                                 ) : (
                                     <option value={1}>
                                         {passwordChallenge
-                                            ? "Password Required"
-                                            : "Loading PDF"}
+                                            ? t("Password Required")
+                                            : t("Loading PDF")}
                                     </option>
                                 )}
                             </select>
@@ -752,7 +754,7 @@ export default function PdfPreview({
                             </span>
                             <button
                                 className="icon-button"
-                                aria-label="Next page"
+                                aria-label={t("Next page")}
                                 disabled={
                                     !document ||
                                     current >= document.numPages - 1
@@ -772,7 +774,7 @@ export default function PdfPreview({
                             ref={toolsToggle}
                             type="button"
                             className="icon-button pdf-options-toggle"
-                            aria-label="PDF View Options"
+                            aria-label={t("PDF View Options")}
                             aria-expanded={toolsOpen}
                             aria-controls={toolsId}
                             onClick={() => setToolsOpen((open) => !open)}
@@ -783,12 +785,12 @@ export default function PdfPreview({
                             className="pdf-toolbar"
                             id={toolsId}
                             role="group"
-                            aria-label="PDF View Controls"
+                            aria-label={t("PDF View Controls")}
                         >
                             <div className="inline-actions">
                                 <button
                                     className="icon-button"
-                                    aria-label="Zoom Out"
+                                    aria-label={t("Zoom Out")}
                                     disabled={!document || scale <= MIN_ZOOM}
                                     onClick={() => setScale(scale - 0.25)}
                                 >
@@ -796,7 +798,7 @@ export default function PdfPreview({
                                 </button>
                                 <span
                                     className="pdf-zoom"
-                                    aria-label="PDF zoom"
+                                    aria-label={t("PDF zoom")}
                                 >
                                     {document
                                         ? Math.round(scale * 100) + "%"
@@ -804,7 +806,7 @@ export default function PdfPreview({
                                 </span>
                                 <button
                                     className="icon-button"
-                                    aria-label="Zoom in"
+                                    aria-label={t("Zoom in")}
                                     disabled={!document || scale >= MAX_ZOOM}
                                     onClick={() => setScale(scale + 0.25)}
                                 >
@@ -812,7 +814,7 @@ export default function PdfPreview({
                                 </button>
                                 <button
                                     className="secondary-button pdf-fit"
-                                    aria-label="Fit Width"
+                                    aria-label={t("Fit Width")}
                                     aria-pressed={
                                         zoom === null && fit === "width"
                                     }
@@ -826,7 +828,7 @@ export default function PdfPreview({
                                 </button>
                                 <button
                                     className="secondary-button pdf-fit"
-                                    aria-label="Fit Page"
+                                    aria-label={t("Fit Page")}
                                     aria-pressed={
                                         zoom === null && fit === "page"
                                     }
@@ -850,10 +852,10 @@ export default function PdfPreview({
                     aria-labelledby={toolsId + "-password-title"}
                 >
                     <h2 id={toolsId + "-password-title"}>
-                        Password-Protected PDF
+                        {t("Password-Protected PDF")}
                     </h2>
-                    <p>Enter the document password to open it.</p>
-                    <label htmlFor={toolsId + "-password"}>PDF Password</label>
+                    <p>{t("Enter the document password to open it.")}</p>
+                    <label htmlFor={toolsId + "-password"}>{t("PDF Password")}</label>
                     <input
                         ref={passwordInput}
                         id={toolsId + "-password"}
@@ -875,7 +877,7 @@ export default function PdfPreview({
                             role="alert"
                             id={toolsId + "-password-error"}
                         >
-                            Incorrect password. Try again.
+                            {t("Incorrect password. Try again.")}
                         </p>
                     )}
                     <div className="inline-actions">
@@ -891,7 +893,7 @@ export default function PdfPreview({
                             className="primary-button"
                             disabled={!password}
                         >
-                            Open PDF
+                            {t("Open PDF")}
                         </button>
                     </div>
                 </form>
@@ -914,7 +916,7 @@ export default function PdfPreview({
                 >
                     <ErrorNotice message={error} />
                     <p>
-                        Download the original to open this PDF on your device.
+                        {t("Download the original to open this PDF on your device.")}
                     </p>
                 </div>
             )}
@@ -923,7 +925,7 @@ export default function PdfPreview({
                 ref={scroll}
                 tabIndex={0}
                 role="region"
-                aria-label={name + " PDF pages"}
+                aria-label={name + t(" PDF pages")}
                 hidden={busy || !!error}
                 onScroll={() => {
                     cancelAnimationFrame(animation.current);

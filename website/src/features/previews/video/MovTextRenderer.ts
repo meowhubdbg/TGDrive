@@ -4,6 +4,7 @@ import type {
     SubtitleTrack,
 } from "movi-player/element/slim";
 import rendererStyles from "./MovTextRenderer.css?inline";
+import { t } from "../../../shared/i18n";
 
 export const MOVTEXT_LIMITS = {
     packetBytes: 128 * 1024,
@@ -168,7 +169,7 @@ export default class MovTextRenderer implements SubtitleRenderer {
         }
         this.node = document.createElement("div");
         this.node.className = "tgdrive-movtext-renderer";
-        this.node.setAttribute("aria-label", "Subtitles");
+        this.node.setAttribute("aria-label", t("Subtitles"));
         this.text = document.createElement("span");
         this.text.className = "tgdrive-movtext-cue";
         this.text.hidden = true;

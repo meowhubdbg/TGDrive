@@ -7,6 +7,9 @@ import {
     bookEntryLabel,
     isIllustratedPage,
 } from "./BookPreview";
+import { setLanguage } from "../../../shared/i18n";
+
+setLanguage("en");
 
 afterEach(() => vi.unstubAllGlobals());
 describe("bounded reader descriptors", () => {

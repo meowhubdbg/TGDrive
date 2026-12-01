@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { historyStatus, mergeHistory, visibleHistory } from "./transferHistory";
 import { canCancelTransfer, type Transfer } from "./transfers";
 import type { Job } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 function local(change: Partial<Transfer> = {}): Transfer {
     return {

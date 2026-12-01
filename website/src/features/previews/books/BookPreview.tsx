@@ -19,6 +19,7 @@ import { errorMessage } from "../../../shared/api";
 import { ErrorNotice, Spinner } from "../../../shared/components";
 import "./BookPreview.css";
 import BookImage from "./BookImage";
+import { t, useLanguage } from "../../../shared/i18n";
 
 type Entry = { name: string; label: string };
 type Book = { kind: "epub" | "comic"; title?: string; entries: Entry[] };
@@ -80,7 +81,7 @@ export async function bookJson(url: string, signal: AbortSignal) {
         throw new Error(
             typeof data.detail === "string"
                 ? data.detail
-                : "The book could not be read. Try again.",
+                : t("The book could not be read. Try again."),
         );
     return data;
 }
@@ -100,14 +101,14 @@ export function validateBook(data: Book): Book {
                 entry.label.length <= 1024,
         )
     )
-        throw new Error("The server returned an unreadable book index.");
+        throw new Error(t("The server returned an unreadable book index."));
     return data;
 }
 export function safeNodes(data: unknown): Node[] {
     let count = 0;
     function visit(value: unknown, depth: number): Node {
         if (++count > 20000 || depth > 100)
-            throw new Error("This chapter is too complex to display.");
+            throw new Error(t("This chapter is too complex to display."));
         if (typeof value === "string") return value;
         const node = value as Exclude<Node, string>;
         if (
@@ -116,7 +117,7 @@ export function safeNodes(data: unknown): Node[] {
             !tags.has(node.tag) ||
             !Array.isArray(node.children)
         )
-            throw new Error("The server returned an unreadable chapter.");
+            throw new Error(t("The server returned an unreadable chapter."));
         return {
             tag: node.tag,
             children: node.children.map((child) => visit(child, depth + 1)),
@@ -134,14 +135,14 @@ export function safeNodes(data: unknown): Node[] {
             id: typeof node.id === "string" ? node.id.slice(0, 128) : undefined,
         };
     }
-    if (!Array.isArray(data)) throw new Error("The chapter could not be read.");
+    if (!Array.isArray(data)) throw new Error(t("The chapter could not be read."));
     return data.map((node) => visit(node, 0));
 }
 export function bookEntryLabel(entry: Entry, index: number): string {
     if (!/\.(xhtml|html?)$/i.test(entry.label)) return entry.label;
-    if (index === 0 || /cover/i.test(entry.label)) return "Cover";
-    if (/wrap|spine/i.test(entry.label)) return "Illustration " + (index + 1);
-    return "Section " + (index + 1);
+    if (index === 0 || /cover/i.test(entry.label)) return t("Cover");
+    if (/wrap|spine/i.test(entry.label)) return t("Illustration ") + (index + 1);
+    return t("Section ") + (index + 1);
 }
 export function isIllustratedPage(nodes: Node[]): boolean {
     let images = 0;
@@ -180,6 +181,7 @@ export default function BookPreview({
     auth: string;
     toolbarTarget: HTMLElement | null;
 }) {
+    useLanguage();
     const [book, setBook] = useState<Book | null>(null);
     const [selected, setSelected] = useState("");
     const [nodes, setNodes] = useState<Node[]>([]);
@@ -255,7 +257,7 @@ export default function BookPreview({
             .then((result) => {
                 if (result.kind !== "chapter")
                     throw new Error(
-                        "This EPUB chapter could not be displayed.",
+                        t("This EPUB chapter could not be displayed."),
                     );
                 const chapter = safeNodes(result.nodes);
                 if (!controller.signal.aborted) {
@@ -339,17 +341,17 @@ export default function BookPreview({
         );
     };
     const toolbar = book && (
-        <div className="book-toolbar" role="group" aria-label="Reader controls">
+        <div className="book-toolbar" role="group" aria-label={t("Reader controls")}>
             <button
                 className="icon-button"
-                aria-label="Previous chapter or page"
+                aria-label={t("Previous chapter or page")}
                 disabled={index <= 0}
                 onClick={() => move(-1)}
             >
                 {rtl ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
             </button>
             <label className="sr-only" htmlFor="book-entry">
-                {book.kind === "epub" ? "Chapter" : "Page"}
+                {book.kind === "epub" ? t("Chapter") : t("Page")}
             </label>
             <select
                 id="book-entry"
@@ -367,7 +369,7 @@ export default function BookPreview({
             </span>
             <button
                 className="icon-button"
-                aria-label="Next chapter or page"
+                aria-label={t("Next chapter or page")}
                 disabled={index >= book.entries.length - 1}
                 onClick={() => move(1)}
             >
@@ -384,7 +386,7 @@ export default function BookPreview({
                     }
                 }}
             >
-                <summary className="icon-button" aria-label="Reading options">
+                <summary className="icon-button" aria-label={t("Reading options")}>
                     <Settings2 size={19} />
                 </summary>
                 <div className="book-options-panel">
@@ -392,7 +394,7 @@ export default function BookPreview({
                         <>
                             <button
                                 className="icon-button"
-                                aria-label="Decrease text size"
+                                aria-label={t("Decrease text size")}
                                 disabled={font <= 16}
                                 onClick={() => setFont((n) => n - 2)}
                             >
@@ -401,29 +403,29 @@ export default function BookPreview({
                             <span>{font}px</span>
                             <button
                                 className="icon-button"
-                                aria-label="Increase text size"
+                                aria-label={t("Increase text size")}
                                 disabled={font >= 24}
                                 onClick={() => setFont((n) => n + 2)}
                             >
                                 <Plus size={17} />
                             </button>
                             <label className="book-typeface-control">
-                                Typeface
+                                {t("Typeface")}
                                 <select
                                     value={typeface}
                                     onChange={(event) =>
                                         setTypeface(event.target.value)
                                     }
                                 >
-                                    <option value="serif">Serif</option>
-                                    <option value="sans">Sans serif</option>
+                                    <option value="serif">{t("Serif")}</option>
+                                    <option value="sans">{t("Sans serif")}</option>
                                 </select>
                             </label>
                         </>
                     ) : null}
                     <>
                         <label className="sr-only" htmlFor="comic-fit">
-                            Page fit
+                            {t("Page fit")}
                         </label>
                         <select
                             id="comic-fit"
@@ -432,8 +434,8 @@ export default function BookPreview({
                                 setFit(event.target.value as typeof fit)
                             }
                         >
-                            <option value="width">Fit width</option>
-                            <option value="page">Fit page</option>
+                            <option value="width">{t("Fit width")}</option>
+                            <option value="page">{t("Fit page")}</option>
                         </select>
                         <label className="book-direction">
                             <input
@@ -443,7 +445,7 @@ export default function BookPreview({
                                     setRtl(event.target.checked)
                                 }
                             />
-                            Right to left
+                            {t("Right to left")}
                         </label>
                     </>
                 </div>
@@ -471,7 +473,7 @@ export default function BookPreview({
                         }
                     >
                         <RefreshCw size={16} />
-                        Try again
+                        {t("Try again")}
                     </button>
                 </div>
             ) : null}
@@ -486,7 +488,7 @@ export default function BookPreview({
                 className={"book-content book-fit-" + fit}
                 tabIndex={0}
                 aria-label={
-                    book?.kind === "epub" ? "Book chapter" : "Comic page"
+                    book?.kind === "epub" ? t("Book chapter") : t("Comic page")
                 }
                 onKeyDown={(event) => {
                     if (
@@ -516,7 +518,7 @@ export default function BookPreview({
                         eager
                         src={bookUrl(path, auth, selected)}
                         alt={
-                            "Page " + (index + 1) + " of " + book.entries.length
+                            t("Page ") + (index + 1) + t(" of ") + book.entries.length
                         }
                     />
                 )}

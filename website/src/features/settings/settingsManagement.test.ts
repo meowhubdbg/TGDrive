@@ -8,6 +8,9 @@ import {
     prepareConnectionUpdate,
 } from "./settingsManagement";
 import type { ManagementSettings } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const snapshot = (): ManagementSettings => ({
     revision: 3,

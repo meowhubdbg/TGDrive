@@ -6,6 +6,9 @@ import {
     isExtractableArchive,
 } from "./archiveApi";
 import type { DriveItem } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const item: DriveItem = {
     id: "file",

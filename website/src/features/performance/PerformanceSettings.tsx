@@ -13,6 +13,7 @@ import {
     PlayCircle,
     Upload,
     Globe,
+    Languages,
 } from "lucide-react";
 import {
     Button,
@@ -37,6 +38,7 @@ import {
 import "./Performance.css";
 import DemoModeNotice from "../../shared/DemoModeNotice";
 import ThumbnailSettings from "./ThumbnailSettings";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function PerformanceSettings({
     onSaved,
@@ -51,6 +53,7 @@ export default function PerformanceSettings({
     uploadPreferences?: ReactNode;
     demoMode?: boolean;
 } = {}) {
+    const { language, choose } = useLanguage();
     const [saved, setSaved] = useState<PerformancePreferences | null>(null);
     const [draft, setDraft] = useState<PerformanceDraft | null>(null);
     const [loading, setLoading] = useState(true);
@@ -91,7 +94,7 @@ export default function PerformanceSettings({
     const reloadSettings = () =>
         void run(
             (signal) => load(signal, true),
-            "Performance settings refreshed.",
+            t("Performance settings refreshed."),
         );
     useEffect(() => {
         const controller = new AbortController();
@@ -144,7 +147,7 @@ export default function PerformanceSettings({
                     Object.assign(next, { [key]: refreshed[key] });
             setDraft(next);
             setNotice(
-                "Performance settings saved for this section. New work uses these limits.",
+                t("Performance settings saved for this section. New work uses these limits."),
             );
             setConflict(false);
             onSaved?.(value);
@@ -162,9 +165,9 @@ export default function PerformanceSettings({
         <div className="performance-field" key={definition.key}>
             <div>
                 <label htmlFor={"perf-" + definition.key}>
-                    {definition.label}
+                    {t(definition.label)}
                 </label>
-                <p id={"perf-help-" + definition.key}>{definition.help} </p>
+                <p id={"perf-help-" + definition.key}>{t(definition.help)} </p>
             </div>
             <div className="configuration-value">
                 <NumberInput
@@ -174,7 +177,7 @@ export default function PerformanceSettings({
                     step={definition.unit === 1 ? 1 : 0.25}
                     allowDecimal={definition.unit !== 1}
                     allowNegative={false}
-                    aria-label={definition.label}
+                    aria-label={t(definition.label)}
                     required
                     disabled={demoMode || busy}
                     aria-describedby={"perf-help-" + definition.key}
@@ -201,20 +204,20 @@ export default function PerformanceSettings({
                     <h2 id="performance-settings-heading" className="sr-only">
                         {
                             {
-                                cache: "Cache storage and playback preparation",
-                                transfers: "Telegram transfer policy",
-                                regional: "Instance timezone",
+                                cache: t("Cache storage and playback preparation"),
+                                transfers: t("Telegram transfer policy"),
+                                regional: t("Instance timezone"),
                             }[category]
                         }
                     </h2>
                     <p>
                         {
                             {
-                                cache: "Control server resources and how much media stays ready for reuse.",
+                                cache: t("Control server resources and how much media stays ready for reuse."),
                                 transfers:
-                                    "Control upload splitting and the request capacity shared by Telegram clients.",
+                                    t("Control upload splitting and the request capacity shared by Telegram clients."),
                                 regional:
-                                    "Choose the timezone used for dates and share expiry across this installation.",
+                                    t("Choose the timezone used for dates and share expiry across this installation."),
                             }[category]
                         }
                     </p>
@@ -244,13 +247,12 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <HardDrive size={18} aria-hidden="true" />
-                                Cache storage
+                                {t("Cache storage")}
                             </span>
                         }
                     >
                         <p className="settings-help">
-                            Budgets are shared by playback, downloads and
-                            preloads. They are filled only when needed.
+                            {t("Budgets are shared by playback, downloads and preloads. They are filled only when needed.")}
                         </p>
                         {numericPreferences
                             .filter((value) => value.key.startsWith("cache_"))
@@ -262,21 +264,20 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <PlayCircle size={18} aria-hidden="true" />
-                                Automatic preloading
+                                {t("Automatic preloading")}
                             </span>
                         }
                     >
                         <p className="settings-help">
-                            Keep useful media ready while active playback and
-                            downloads take priority.
+                            {t("Keep useful media ready while active playback and downloads take priority.")}
                         </p>
                         {numericPreferences
                             .filter((value) => value.key === "preload_max_jobs")
                             .map(field)}
                         <Switch
                             className="configuration-auto-preload"
-                            label="Preload during playback"
-                            description="Adapts extra server caching to media playback. Downloads fetch their requested ranges. Requested chunks and adaptive read-ahead still work when off; manual whole-file preloads stay available."
+                            label={t("Preload during playback")}
+                            description={t("Adapts extra server caching to media playback. Downloads fetch their requested ranges. Requested chunks and adaptive read-ahead still work when off; manual whole-file preloads stay available.")}
                             checked={draft.auto_preload}
                             onLabel="ON"
                             offLabel="OFF"
@@ -296,7 +297,7 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <Upload size={18} aria-hidden="true" />
-                                Upload splitting
+                                {t("Upload splitting")}
                             </span>
                         }
                     >
@@ -310,7 +311,7 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <Globe size={18} aria-hidden="true" />
-                                URL downloads
+                                {t("URL downloads")}
                             </span>
                         }
                     >
@@ -327,7 +328,7 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <HardDrive size={18} aria-hidden="true" />
-                                Upload storage
+                                {t("Upload storage")}
                             </span>
                         }
                     >
@@ -347,14 +348,14 @@ export default function PerformanceSettings({
                         legend={
                             <span className="configuration-group-title">
                                 <Globe size={18} aria-hidden="true" />
-                                Display time
+                                {t("Display time")}
                             </span>
                         }
                     >
                         <div className="performance-field">
                             <div>
                                 <label htmlFor="performance-timezone">
-                                    Timezone
+                                    {t("Timezone")}
                                 </label>
                                 <p id="performance-timezone-help">
                                     Used for dates and share expiry. Examples:
@@ -377,11 +378,54 @@ export default function PerformanceSettings({
                             />
                         </div>
                     </Fieldset>
+                    <Fieldset
+                        className="performance-setting-group"
+                        hidden={category !== "regional"}
+                        legend={
+                            <span className="configuration-group-title">
+                                <Languages size={18} aria-hidden="true" />
+                                {t("Language")}
+                            </span>
+                        }
+                    >
+                        <div className="performance-field">
+                            <div>
+                                <p id="performance-language-help">
+                                    {t(
+                                        "Choose the display language. Applies immediately.",
+                                    )}
+                                </p>
+                            </div>
+                            <div
+                                className="language-control"
+                                role="group"
+                                aria-label={t("Language")}
+                                aria-describedby="performance-language-help"
+                            >
+                                <button
+                                    type="button"
+                                    className="secondary-button"
+                                    aria-pressed={language === "he"}
+                                    onClick={() => choose("he")}
+                                >
+                                    עברית
+                                </button>
+                                <button
+                                    type="button"
+                                    className="secondary-button"
+                                    aria-pressed={language === "en"}
+                                    onClick={() => choose("en")}
+                                >
+                                    English
+                                </button>
+                            </div>
+                        </div>
+                    </Fieldset>
                     <details
                         className="performance-advanced"
                         hidden={category !== "transfers"}
                     >
-                        <summary>Advanced Telegram limits</summary>
+                        <summary>{t("Advanced Telegram limits")}</summary>
                         <p>
                             These limits share each account’s capacity. Higher
                             values can increase cooldowns and compete with
@@ -392,25 +436,24 @@ export default function PerformanceSettings({
                             .map(field)}
                     </details>
                     <p className="settings-help performance-save-scope">
-                        Save applies to this page. Restore defaults loads values
-                        for review before saving.
+                        {t("Save applies to this page. Restore defaults loads values for review before saving.")}
                         {category === "transfers" &&
-                            " Parallel uploads has its own Save Changes action above."}
+                            t(" Parallel uploads has its own Save Changes action above.")}
                     </p>
                     <div className="performance-actions">
                         <span className="performance-save-state">
                             {changed
-                                ? "Unsaved changes"
-                                : "Settings are up to date"}
+                                ? t("Unsaved changes")
+                                : t("Settings are up to date")}
                         </span>
                         <Button
                             className="primary-button"
                             type="submit"
-                            aria-label="Save Performance Settings"
+                            aria-label={t("Save Performance Settings")}
                             disabled={demoMode || busy || !changed || conflict}
                         >
                             {busy ? <Spinner /> : null}
-                            {busy ? "Saving…" : "Save changes"}
+                            {busy ? t("Saving…") : t("Save changes")}
                         </Button>
                         <Button
                             type="button"
@@ -437,10 +480,10 @@ export default function PerformanceSettings({
                         >
                             {refreshing ? <Spinner /> : <RefreshCw size={16} />}
                             {refreshing
-                                ? "Refreshing…"
+                                ? t("Refreshing…")
                                 : conflict
-                                  ? "Reload Latest Settings"
-                                  : "Discard changes"}
+                                  ? t("Reload Latest Settings")
+                                  : t("Discard changes")}
                         </Button>
                         <Button
                             type="button"
@@ -464,11 +507,11 @@ export default function PerformanceSettings({
                                 setDraft(next);
                                 setError("");
                                 setNotice(
-                                    "Default values loaded for this page. Review and save to apply.",
+                                    t("Default values loaded for this page. Review and save to apply."),
                                 );
                             }}
                         >
-                            Restore defaults
+                            {t("Restore defaults")}
                         </Button>
                     </div>
                     {notice && (
@@ -485,7 +528,7 @@ export default function PerformanceSettings({
                     onClick={reloadSettings}
                 >
                     {refreshing && <Spinner />}
-                    {refreshing ? "Refreshing…" : "Try Again"}
+                    {refreshing ? t("Refreshing…") : t("Try Again")}
                 </Button>
             )}
             <ErrorNotice message={error} />

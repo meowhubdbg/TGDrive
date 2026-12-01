@@ -3,6 +3,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Preview from "../previews/Preview";
 import { loadEmbeddedShare } from "./EmbedView";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 afterEach(() => vi.unstubAllGlobals());
 

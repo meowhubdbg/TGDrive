@@ -16,7 +16,9 @@ import {
     BookOpen,
     AlertCircle,
 } from "lucide-react";
+import { t, useLanguage } from "./i18n";
 export function Spinner() {
+    useLanguage();
     return <LoaderCircle className="spinner" aria-hidden="true" size={18} />;
 }
 
@@ -57,6 +59,7 @@ export function FileIcon({
     name: string;
     folder?: boolean;
 }) {
+    useLanguage();
     const extension = name.split(".").at(-1)?.toLowerCase() || "";
     const Icon = folder ? Folder : iconForExtension(extension);
     return (
@@ -81,6 +84,7 @@ export function Modal({
     wide?: boolean;
     initialFocus?: string;
 }) {
+    useLanguage();
     const dialog = useRef<HTMLDialogElement>(null);
     const titleId = useId();
     useEffect(() => {
@@ -155,7 +159,7 @@ export function Modal({
                 <button
                     className="icon-button"
                     type="button"
-                    aria-label="Close Dialog"
+                    aria-label={t("Close Dialog")}
                     onClick={onClose}
                 >
                     <X size={20} />
@@ -166,6 +170,7 @@ export function Modal({
     );
 }
 export function ErrorNotice({ message }: { message: string }) {
+    useLanguage();
     return message ? (
         <Alert
             className="error-notice"
@@ -188,6 +193,7 @@ export function ToastNotice({
     toast: { message: string; error: boolean };
     close: () => void;
 }) {
+    useLanguage();
     const [container, setContainer] = useState<HTMLElement>(document.body);
     const notice = useRef<HTMLDivElement>(null);
     const returnFocus = useRef<HTMLElement | null>(null);
@@ -256,7 +262,7 @@ export function ToastNotice({
             <button
                 className="icon-button"
                 type="button"
-                aria-label="Dismiss Notification"
+                aria-label={t("Dismiss Notification")}
                 onClick={() => {
                     const restore = notice.current?.contains(
                         document.activeElement,

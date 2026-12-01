@@ -2,6 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import ActionDialog from "./ActionDialog";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 it("explains whole-torrent imports in the existing accessible import dialog", () => {
     const html = renderToStaticMarkup(

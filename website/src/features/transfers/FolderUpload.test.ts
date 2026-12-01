@@ -7,6 +7,9 @@ import {
     planFolderUpload,
     prepareFolderUpload,
 } from "./FolderUpload";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 function picked(path: string, contents = "data") {
     const file = new File([contents], path.split("/").at(-1)!);
     Object.defineProperty(file, "webkitRelativePath", { value: path });

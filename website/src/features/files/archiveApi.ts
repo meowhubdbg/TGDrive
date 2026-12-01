@@ -1,5 +1,6 @@
 import { request } from "../../shared/api";
 import type { DriveItem, Job } from "../../shared/types";
+import { t } from "../../shared/i18n";
 
 const extractionSuffix =
     /\.(?:tar\.(?:gz|bz2|xz|zst)|zip|7z|rar|tar|tgz|tbz2?|txz|tzst|gz|bz2|xz|zst)$/i;
@@ -13,7 +14,7 @@ export function isExtractableArchive(
 export function extractionFolderName(name: string): string {
     return (
         Array.from(name.replace(extractionSuffix, "")).slice(0, 255).join("") ||
-        "Extracted files"
+        t("Extracted files")
     );
 }
 

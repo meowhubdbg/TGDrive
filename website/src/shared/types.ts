@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 export interface DriveItem {
     id: string;
     name: string;
@@ -323,6 +324,6 @@ export function remainingBytesHint(current: number, total: number): string {
         total > 0 &&
         current >= total * 0.95 &&
         current < total
-        ? formatBytes(total - current) + " remaining"
+        ? formatBytes(total - current) + t(" remaining")
         : "";
 }

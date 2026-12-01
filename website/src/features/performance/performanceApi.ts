@@ -1,4 +1,5 @@
 import { request } from "../../shared/api";
+import { t } from "../../shared/i18n";
 
 export const MIB = 1024 ** 2;
 export const GIB = 1024 ** 3;
@@ -262,18 +263,18 @@ export function performanceChanges(
             (unit === 1 && !Number.isInteger(value))
         )
             throw new Error(
-                label +
-                    " must be " +
-                    (unit === 1 ? "a whole number " : "a number ") +
-                    "between " +
+                t(label) +
+                    t(" must be ") +
+                    (unit === 1 ? t("a whole number ") : t("a number ")) +
+                    t("between ") +
                     min +
-                    " and " +
+                    t(" and ") +
                     max +
                     ".",
             );
         const converted = Math.round(value * unit);
         if (!Number.isSafeInteger(converted))
-            throw new Error(label + " is too large.");
+            throw new Error(t(label) + t(" is too large."));
         if (converted !== Math.round(Number(baseline[key]) * unit))
             changes[key] = converted;
     }
@@ -281,7 +282,7 @@ export function performanceChanges(
     try {
         new Intl.DateTimeFormat("en", { timeZone: timezone }).format();
     } catch {
-        throw new Error("Use a valid timezone, such as Asia/Kolkata.");
+        throw new Error(t("Use a valid timezone, such as Asia/Kolkata."));
     }
     if (timezone !== saved.timezone) changes.timezone = timezone;
     if (draft.auto_preload !== saved.auto_preload)

@@ -5,6 +5,9 @@ import {
     MAX_PDF_SOURCE_BYTES,
     PdfRangeReader,
 } from "./pdfRange";
+import { setLanguage } from "../../../shared/i18n";
+
+setLanguage("en");
 afterEach(() => vi.unstubAllGlobals());
 
 function ranged(size = 4096) {

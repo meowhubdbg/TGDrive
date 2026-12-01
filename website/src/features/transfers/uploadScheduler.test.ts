@@ -6,6 +6,9 @@ import {
 } from "./transfers";
 import type { UploadChunkTransport } from "./uploadTransport";
 import { stubDeviceLocks } from "./transferTestLocks";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 function deferred<T>() {
     let resolve!: (value: T) => void;

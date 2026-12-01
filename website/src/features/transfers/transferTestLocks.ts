@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { t } from "../../shared/i18n";
 
 /** Serializes mocked browser owners and aborts queued lock requests. */
 export function stubDeviceLocks() {
@@ -22,7 +23,7 @@ export function stubDeviceLocks() {
             const abort = () => {
                 aborted = true;
                 release();
-                reject(new DOMException("Upload paused", "AbortError"));
+                reject(new DOMException(t("Upload paused"), "AbortError"));
             };
             if (options.signal?.aborted) {
                 abort();

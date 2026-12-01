@@ -9,11 +9,12 @@ import {
     type ThemePreference,
     resolveTheme,
 } from "./theme";
+import { t, useLanguage } from "./i18n";
 
 const choices = [
-    { value: "light" as const, label: "Light", icon: Sun },
-    { value: "dark" as const, label: "Dark", icon: Moon },
-    { value: "system" as const, label: "System", icon: SunMoon },
+    { value: "light" as const, label: t("Light"), icon: Sun },
+    { value: "dark" as const, label: t("Dark"), icon: Moon },
+    { value: "system" as const, label: t("System"), icon: SunMoon },
 ];
 export function useAppearance() {
     const [preference, setPreference] =
@@ -56,6 +57,7 @@ export function useAppearance() {
     return { preference, choose, theme };
 }
 export default function ThemeControl() {
+    useLanguage();
     const { preference, choose } = useAppearance();
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
@@ -90,7 +92,7 @@ export default function ThemeControl() {
             setOpen(false);
             trigger.current?.focus();
         } else if (
-            ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+            ["ArrowDown", "ArrowUp", t("Home"), t("End")].includes(event.key)
         ) {
             event.preventDefault();
             const items = [
@@ -119,8 +121,8 @@ export default function ThemeControl() {
                 className="icon-button theme-trigger"
                 type="button"
                 ref={trigger}
-                aria-label="Change Appearance"
-                title={"Appearance: " + choice.label}
+                aria-label={t("Change Appearance")}
+                title={t("Appearance: ") + choice.label}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={open ? menuId : undefined}
@@ -139,7 +141,7 @@ export default function ThemeControl() {
                     id={menuId}
                     className="theme-menu"
                     role="menu"
-                    aria-label="Appearance"
+                    aria-label={t("Appearance")}
                     onKeyDown={menuKey}
                 >
                     {choices.map((item) => (

@@ -19,6 +19,9 @@ import {
     remainingBytesHint,
     type Job,
 } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 const managerForTest = () =>
     new TransferManager((url, options) => fetch(url, options));
 

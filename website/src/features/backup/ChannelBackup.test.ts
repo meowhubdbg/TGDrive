@@ -7,6 +7,9 @@ import {
     validateBackupToken,
     validateRecoveryFile,
 } from "./ChannelBackup";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 describe("channel identifiers stay exact before a backup destination is sent", () => {
     it("accepts a Telegram channel ID and surrounding copied whitespace", () => {

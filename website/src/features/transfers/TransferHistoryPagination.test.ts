@@ -8,6 +8,9 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { HistoryPagination } from "./TransferHistory";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 function render(page = 1, totalPages = 3, loading = false) {
     return renderToStaticMarkup(

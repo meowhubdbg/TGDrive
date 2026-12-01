@@ -4,6 +4,9 @@ import type { Job } from "../../shared/types";
 import { deviceUploadMessage, needsDeviceUpload } from "./deviceUploadStatus";
 import { transferDetails, transferProgress } from "./progress";
 import { fromJob, TransferManager, type Transfer } from "./transfers";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const magnet = "magnet:?xt=urn:btih:" + "a".repeat(40) + "&dn=Photos";
 const requestId = "torrent-import-request-0001";

@@ -9,6 +9,9 @@ import { summarizeBatches } from "./transferBatches";
 import { deviceUploadMessage } from "./deviceUploadStatus";
 import type { Transfer } from "./transfers";
 import { getTimezone, setTimezone } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const local = (change: Partial<Transfer> = {}): Transfer => ({
     key: "device-file",

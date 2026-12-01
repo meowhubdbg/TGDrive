@@ -19,6 +19,7 @@ import { Modal, ErrorNotice, Spinner } from "../../shared/components";
 import { embedUrl } from "../shares/embedLinks";
 import "./ActionDialog.css";
 import ArchiveDialog, { type ArchiveDialogState } from "./ArchiveDialog";
+import { t, useLanguage } from "../../shared/i18n";
 export type ActionDialogState =
     | ArchiveDialogState
     | { type: "folder" }
@@ -51,6 +52,7 @@ export default function ActionDialog({
     onDelete: (items: DriveItem[]) => Promise<void>;
     onRestore: (items: DriveItem[]) => Promise<void>;
 }) {
+    useLanguage();
     const originalName = dialog.type === "rename" ? dialog.item.name : "";
     const extensionStart = originalName.lastIndexOf(".");
     const extension =
@@ -103,32 +105,26 @@ export default function ActionDialog({
             <Modal
                 title={
                     dialog.type === "prepare"
-                        ? "Preload file"
-                        : "Copy Download Link"
+                        ? t("Preload file")
+                        : t("Copy Download Link")
                 }
                 onClose={close}
             >
                 <p>{dialog.item.name}</p>
                 <p>
                     {dialog.type === "prepare"
-                        ? "Cache the whole file on the server for faster later streaming and downloads. This uses the shared cache budget and runs behind active streams and downloads. Cached bytes may be removed when space is needed."
-                        : "Anyone with this link can download the file without logging in. An active link is reused, or a new one-day link is created. Revoke it in Shared Links."}
+                        ? t("Cache the whole file on the server for faster later streaming and downloads. This uses the shared cache budget and runs behind active streams and downloads. Cached bytes may be removed when space is needed.")
+                        : t("Anyone with this link can download the file without logging in. An active link is reused, or a new one-day link is created. Revoke it in Shared Links.")}
                 </p>
                 {dialog.type === "prepare" && (
                     <>
                         <p>
-                            Opening or streaming fetches requested chunks with
-                            adaptive, bounded read-ahead. Automatic preloading
-                            can warm additional upcoming playback chunks.
-                            Downloads fetch their requested ranges. Use this
-                            action to preload the entire file in advance. Your
-                            device still needs an internet connection to access
-                            the server copy.
+                            {t("Opening or streaming fetches requested chunks with adaptive, bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks. Downloads fetch their requested ranges. Use this action to preload the entire file in advance. Your device still needs an internet connection to access the server copy.")}
                         </p>
                         <p>
                             View progress and manage cached files in{" "}
                             <a className="inline-link" href="/?view=preloads">
-                                Preloads
+                                {t("Preloads")}
                             </a>
                             .
                         </p>
@@ -136,7 +132,7 @@ export default function ActionDialog({
                 )}
                 {link && (
                     <label>
-                        Download link
+                        {t("Download link")}
                         <input
                             readOnly
                             value={link}
@@ -147,8 +143,8 @@ export default function ActionDialog({
                 {link && (
                     <p className="muted">
                         {expiry
-                            ? "Expires " + formatTimestamp(expiry)
-                            : "No expiry. Revoke access in Shared Links."}
+                            ? t("Expires ") + formatTimestamp(expiry)
+                            : t("No expiry. Revoke access in Shared Links.")}
                     </p>
                 )}
                 <ErrorNotice message={error} />
@@ -171,10 +167,10 @@ export default function ActionDialog({
                                     );
                                     onNotice(
                                         job.state === "ready"
-                                            ? "File is already fully cached on the server. View it in Preloads."
+                                            ? t("File is already fully cached on the server. View it in Preloads.")
                                             : job.state === "preparing"
-                                              ? "File is preloading on the server. View progress in Preloads."
-                                              : "Preload queued. View progress in Preloads.",
+                                              ? t("File is preloading on the server. View progress in Preloads.")
+                                              : t("Preload queued. View progress in Preloads."),
                                     );
                                     onClose();
                                 } else {
@@ -190,15 +186,15 @@ export default function ActionDialog({
                                     await navigator.clipboard.writeText(
                                         result.url,
                                     );
-                                    onNotice("Download link copied.");
+                                    onNotice(t("Download link copied."));
                                 }
                             })
                         }
                     >
                         {busy ? <Spinner /> : null}
                         {dialog.type === "prepare"
-                            ? "Preload file"
-                            : "Create or Copy Link"}
+                            ? t("Preload file")
+                            : t("Create or Copy Link")}
                     </button>
                 </div>
             </Modal>
@@ -215,7 +211,7 @@ export default function ActionDialog({
         return <Preview item={dialog.item} auth={auth} onClose={onClose} />;
     if (dialog.type === "restore")
         return (
-            <Modal title="Restore to a Shared Folder?" onClose={close}>
+            <Modal title={t("Restore to a Shared Folder?")} onClose={close}>
                 <p>
                     The destination has an active public folder link. Restoring
                     these items will make them accessible to anyone with that
@@ -241,26 +237,23 @@ export default function ActionDialog({
                         }
                     >
                         {busy ? <Spinner /> : null} Restore and Allow Public
-                        Access
+                        {t("Access")}
                     </button>
                 </div>
             </Modal>
         );
     if (dialog.type === "delete")
         return (
-            <Modal title="Delete Permanently?" onClose={close}>
+            <Modal title={t("Delete Permanently?")} onClose={close}>
                 <p>
-                    This will remove{" "}
+                    {t("This will remove")}{" "}
                     {dialog.items.length === 1
                         ? "“" + dialog.items[0].name + "”"
-                        : dialog.items.length + " selected items"}{" "}
-                    and all files inside from TGDrive’s database. The original
-                    files will remain in Telegram.
+                        : dialog.items.length + t(" selected items")}{" "}
+                    {t("and all files inside from TGDrive’s database. The original files will remain in Telegram.")}
                 </p>
                 <p className="muted">
-                    Items disappear from Trash once deletion starts and are
-                    removed in the background. You cannot restore them after
-                    deletion. Failed items reappear in Trash so you can retry.
+                    {t("Items disappear from Trash once deletion starts and are removed in the background. You cannot restore them after deletion. Failed items reappear in Trash so you can retry.")}
                 </p>
                 <ErrorNotice message={error} />
                 <div className="dialog-actions">
@@ -269,7 +262,7 @@ export default function ActionDialog({
                         disabled={busy}
                         onClick={onClose}
                     >
-                        Keep in Trash
+                        {t("Keep in Trash")}
                     </button>
                     <button
                         className="danger-button"
@@ -286,7 +279,7 @@ export default function ActionDialog({
                                 <Spinner /> Deleting…
                             </>
                         ) : (
-                            "Delete Permanently"
+                            t("Delete Permanently")
                         )}
                     </button>
                 </div>
@@ -294,18 +287,17 @@ export default function ActionDialog({
         );
     if (dialog.type === "share")
         return (
-            <Modal title={"Share “" + dialog.item.name + "”"} onClose={close}>
+            <Modal title={t("Share “") + dialog.item.name + "”"} onClose={close}>
                 <p>
                     Anyone with the link can{" "}
                     {dialog.item.type === "folder"
-                        ? "view and download this folder’s current and future contents"
-                        : "download this file"}
+                        ? t("view and download this folder’s current and future contents")
+                        : t("download this file")}
                     . They cannot edit your drive.
                 </p>
                 {!link && (
                     <p className="muted">
-                        Each link has its own expiry. Existing links keep
-                        working.
+                        {t("Each link has its own expiry. Existing links keep working.")}
                     </p>
                 )}
                 {!link ? (
@@ -349,20 +341,20 @@ export default function ActionDialog({
                             id="share-label"
                             maxLength={80}
                             value={shareLabel}
-                            placeholder="For example, Alex or project review"
+                            placeholder={t("For example, Alex or project review")}
                             onChange={(event) =>
                                 setShareLabel(event.target.value)
                             }
                         />
                         <fieldset className="share-expiry-options">
-                            <legend>Link Expires</legend>
+                            <legend>{t("Link Expires")}</legend>
                             <div>
                                 {[
-                                    ["1", "1 day"],
-                                    ["7", "7 days"],
-                                    ["30", "30 days"],
-                                    ["never", "Never"],
-                                    ["custom", "Custom"],
+                                    ["1", t("1 day")],
+                                    ["7", t("7 days")],
+                                    ["30", t("30 days")],
+                                    ["never", t("Never")],
+                                    ["custom", t("Custom")],
                                 ].map(([value, label]) => (
                                     <button
                                         type="button"
@@ -378,7 +370,7 @@ export default function ActionDialog({
                         {expires === "custom" && (
                             <>
                                 <label htmlFor="share-custom-expiry">
-                                    Expiry date and time
+                                    {t("Expiry date and time")}
                                 </label>
                                 <input
                                     id="share-custom-expiry"
@@ -408,14 +400,14 @@ export default function ActionDialog({
                     </form>
                 ) : (
                     <>
-                        <label htmlFor="share-link">Share Link</label>
+                        <label htmlFor="share-link">{t("Share Link")}</label>
                         <input
                             id="share-link"
                             value={link}
                             readOnly
                             onFocus={(event) => event.target.select()}
                         />
-                        <label htmlFor="embed-link">Embed Link</label>
+                        <label htmlFor="embed-link">{t("Embed Link")}</label>
                         <input
                             id="embed-link"
                             value={embedUrl(link)}
@@ -423,15 +415,13 @@ export default function ActionDialog({
                             onFocus={(event) => event.target.select()}
                         />
                         <p className="muted">
-                            Use the embed link as an iframe source on your
-                            website. It has the same access and expiry as this
-                            share link.
+                            {t("Use the embed link as an iframe source on your website. It has the same access and expiry as this share link.")}
                         </p>
                         <p className="muted">
                             {expiry
-                                ? "Expires " + formatTimestamp(expiry) + "."
-                                : "This link does not expire."}{" "}
-                            Revoke access from Shared Links.
+                                ? t("Expires ") + formatTimestamp(expiry) + "."
+                                : t("This link does not expire.")}{" "}
+                            {t("Revoke access from Shared Links.")}
                         </p>
                         <ErrorNotice message={error} />
                         <div className="dialog-actions share-dialog-actions">
@@ -439,7 +429,7 @@ export default function ActionDialog({
                                 className="secondary-button"
                                 onClick={close}
                             >
-                                Done
+                                {t("Done")}
                             </button>
                             <button
                                 className="secondary-button"
@@ -447,17 +437,17 @@ export default function ActionDialog({
                                     void run(async () => {
                                         if (!navigator.clipboard)
                                             throw new Error(
-                                                "Clipboard access is unavailable. Select and copy the embed link above.",
+                                                t("Clipboard access is unavailable. Select and copy the embed link above."),
                                             );
                                         await navigator.clipboard.writeText(
                                             embedUrl(link),
                                         );
-                                        onNotice("Embed Link copied.");
+                                        onNotice(t("Embed Link copied."));
                                     })
                                 }
                             >
                                 <Code size={16} aria-hidden="true" /> Copy Embed
-                                Link
+                                {t("Link")}
                             </button>
                             <button
                                 className="primary-button"
@@ -465,12 +455,12 @@ export default function ActionDialog({
                                     void run(async () => {
                                         if (!navigator.clipboard)
                                             throw new Error(
-                                                "Clipboard access is unavailable. Select and copy the link above.",
+                                                t("Clipboard access is unavailable. Select and copy the link above."),
                                             );
                                         await navigator.clipboard.writeText(
                                             link,
                                         );
-                                        onNotice("Share Link copied.");
+                                        onNotice(t("Share Link copied."));
                                     })
                                 }
                             >
@@ -488,12 +478,12 @@ export default function ActionDialog({
         <Modal
             title={
                 isFolder
-                    ? "New Folder"
+                    ? t("New Folder")
                     : isRename
-                      ? "Rename"
+                      ? t("Rename")
                       : isTorrent
-                        ? "Import torrent"
-                        : "Upload from URL"
+                        ? t("Import torrent")
+                        : t("Upload from URL")
             }
             onClose={close}
         >
@@ -503,19 +493,19 @@ export default function ActionDialog({
                     void run(async () => {
                         if (isFolder) {
                             await api.folder(destination, name);
-                            onNotice("Folder created.");
+                            onNotice(t("Folder created."));
                             onChanged();
                         } else if (isRename) {
                             await api.rename(
                                 itemPath(dialog.item),
                                 name + extension,
                             );
-                            onNotice("Name updated.");
+                            onNotice(t("Name updated."));
                             onChanged();
                         } else if (isTorrent) {
                             transfers.startTorrent(url, destination, requestId);
                             onNotice(
-                                "Starting torrent import. Follow progress in Transfers.",
+                                t("Starting torrent import. Follow progress in Transfers."),
                             );
                             onClose();
                         } else {
@@ -526,7 +516,7 @@ export default function ActionDialog({
                                 requestId,
                             );
                             onNotice(
-                                "Starting URL import. Follow progress in Transfers.",
+                                t("Starting URL import. Follow progress in Transfers."),
                             );
                             onClose();
                         }
@@ -536,7 +526,7 @@ export default function ActionDialog({
                 {isFolder || isRename ? (
                     <>
                         <label htmlFor="item-name">
-                            {isFolder ? "Folder Name" : "Name"}
+                            {isFolder ? t("Folder Name") : t("Name")}
                         </label>
                         <div className="item-name-field">
                             <input
@@ -570,13 +560,13 @@ export default function ActionDialog({
                     <>
                         <p className="muted">
                             {isTorrent
-                                ? "Paste a magnet link or a public .torrent URL. Every file is imported, with folders kept intact."
-                                : "Import a direct HTTP or HTTPS file link. The server downloads it and uploads the original bytes to Telegram."}
+                                ? t("Paste a magnet link or a public .torrent URL. Every file is imported, with folders kept intact.")
+                                : t("Import a direct HTTP or HTTPS file link. The server downloads it and uploads the original bytes to Telegram.")}
                         </p>
                         <label htmlFor="remote-url">
                             {isTorrent
-                                ? "Magnet link or torrent URL"
-                                : "Direct File URL"}
+                                ? t("Magnet link or torrent URL")
+                                : t("Direct File URL")}
                         </label>
                         <input
                             id="remote-url"
@@ -602,9 +592,7 @@ export default function ActionDialog({
                         />
                         {isTorrent ? (
                             <p id="torrent-import-hint" className="muted">
-                                Saves to the current folder. You can close this
-                                tab after the import starts; TGDrive must stay
-                                running.
+                                {t("Saves to the current folder. You can close this tab after the import starts; TGDrive must stay running.")}
                             </p>
                         ) : (
                             <label className="check-field">
@@ -616,10 +604,9 @@ export default function ActionDialog({
                                     }
                                 />
                                 <span>
-                                    Compatibility Mode
+                                    {t("Compatibility Mode")}
                                     <small>
-                                        Use one connection. Unsupported sources
-                                        fall back automatically.
+                                        {t("Use one connection. Unsupported sources fall back automatically.")}
                                     </small>
                                 </span>
                             </label>
@@ -639,10 +626,10 @@ export default function ActionDialog({
                     <button className="primary-button" disabled={busy}>
                         {busy ? <Spinner /> : null}
                         {isFolder
-                            ? "Create Folder"
+                            ? t("Create Folder")
                             : isRename
-                              ? "Save Name"
-                              : "Start Import"}
+                              ? t("Save Name")
+                              : t("Start Import")}
                     </button>
                 </div>
             </form>
@@ -658,6 +645,7 @@ function MoveDialog({
     onClose: () => void;
     onChanged: () => void;
 }) {
+    useLanguage();
     const [path, setPath] = useState("/");
     const [folders, setFolders] = useState<DriveItem[]>([]);
     const [trail, setTrail] = useState([{ path: "/", name: "My Files" }]);
@@ -720,8 +708,8 @@ function MoveDialog({
             if (failed?.length)
                 throw new Error(
                     failed.length +
-                        " item(s) could not be moved. " +
-                        (failed[0].error || "Refresh and try again."),
+                        t(" item(s) could not be moved. ") +
+                        (failed[0].error || t("Refresh and try again.")),
                 );
             onChanged();
         } catch (error) {
@@ -731,7 +719,7 @@ function MoveDialog({
             ) {
                 setExposure(true);
                 setError(
-                    "This move would make some files accessible through a public folder link. Confirm below to continue.",
+                    t("This move would make some files accessible through a public folder link. Confirm below to continue."),
                 );
             } else setError(errorMessage(error));
         } finally {
@@ -741,22 +729,21 @@ function MoveDialog({
     return (
         <Modal
             title={
-                "Move " +
+                t("Move ") +
                 (items.length === 1
                     ? "“" + items[0].name + "”"
-                    : items.length + " items")
+                    : items.length + t(" items"))
             }
             onClose={() => {
                 if (!busy) onClose();
             }}
         >
             <p className="muted">
-                Choose a different destination folder. Existing files are never
-                overwritten.
+                {t("Choose a different destination folder. Existing files are never overwritten.")}
             </p>
             <nav
                 className="move-breadcrumbs"
-                aria-label="Destination breadcrumb"
+                aria-label={t("Destination breadcrumb")}
             >
                 {trail.map((crumb, index) => (
                     <button
@@ -767,7 +754,7 @@ function MoveDialog({
                             setTrail(trail.slice(0, index + 1));
                         }}
                     >
-                        {index > 0 && <ChevronRight size={13} />} {crumb.name}
+                        {index > 0 && <ChevronRight size={13} />} {t(crumb.name)}
                     </button>
                 ))}
             </nav>
@@ -795,31 +782,31 @@ function MoveDialog({
                         </button>
                     ))
                 ) : (
-                    <p className="muted">No folders inside this destination.</p>
+                    <p className="muted">{t("No folders inside this destination.")}</p>
                 )}
             </div>
             <fieldset className="dialog-choice-options">
-                <legend>Name Conflicts</legend>
+                <legend>{t("Name Conflicts")}</legend>
                 <div>
                     <button
                         type="button"
                         aria-pressed={conflict === "keep_both"}
                         onClick={() => setConflict("keep_both")}
                     >
-                        Keep Both
+                        {t("Keep Both")}
                     </button>
                     <button
                         type="button"
                         aria-pressed={conflict === "skip"}
                         onClick={() => setConflict("skip")}
                     >
-                        Skip Existing
+                        {t("Skip Existing")}
                     </button>
                 </div>
                 <p className="muted">
                     {conflict === "keep_both"
-                        ? "Add a number to the moved item if its name is already used."
-                        : "Leave items with matching names in their original location."}
+                        ? t("Add a number to the moved item if its name is already used.")
+                        : t("Leave items with matching names in their original location.")}
                 </p>
             </fieldset>
             <ErrorNotice message={error} />
@@ -831,7 +818,7 @@ function MoveDialog({
                         onChange={(event) => setAllow(event.target.checked)}
                     />
                     <span>
-                        I understand that files moved here may become public.
+                        {t("I understand that files moved here may become public.")}
                     </span>
                 </label>
             )}

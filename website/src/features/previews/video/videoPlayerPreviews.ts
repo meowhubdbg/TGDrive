@@ -1,4 +1,5 @@
 import type { MoviElement } from "movi-player/element/slim";
+import { t } from "../../../shared/i18n";
 
 type HorizontalBox = { left: number; right: number; width: number };
 

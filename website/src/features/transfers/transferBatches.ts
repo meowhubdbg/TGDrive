@@ -3,6 +3,7 @@ import { currentRate, transferDetails, transferProgress } from "./progress";
 import { deviceUploadProgress, needsDeviceUpload } from "./deviceUploadStatus";
 import type { BatchProgressMeters } from "./batchProgress";
 import { isFolderTransfer, isServerImport, transferTaskId } from "./transferTasks";
+import { t } from "../../shared/i18n";
 
 export interface TransferBatch {
     id: string;
@@ -224,7 +225,7 @@ function summarize(
         name:
             source.find((item) => item.folderUpload)?.folderUpload?.name ||
             source[0].name ||
-            "Transfer",
+            t("Transfer"),
         folder: source.some(isFolderTransfer),
         items,
         count: items.length,

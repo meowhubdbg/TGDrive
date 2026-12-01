@@ -7,7 +7,9 @@ import "./app/style.css";
 import "./shared/design-system.css";
 import DesignSystem from "./shared/DesignSystem";
 import { initializeTheme } from "./shared/theme";
+import { initializeLanguage } from "./shared/i18n";
 initializeTheme();
+initializeLanguage();
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
         <DesignSystem>

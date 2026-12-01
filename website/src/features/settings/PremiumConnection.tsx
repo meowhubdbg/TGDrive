@@ -3,6 +3,7 @@ import { Check, ShieldCheck } from "lucide-react";
 import { api, ApiError, errorMessage } from "../../shared/api";
 import { ErrorNotice, Spinner } from "../../shared/components";
 import type { ManagementSettings, PremiumChallenge } from "../../shared/types";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function PremiumConnection({
     revision,
@@ -17,8 +18,9 @@ export default function PremiumConnection({
     onCancel: () => void;
     onRefresh: () => void;
 }) {
+    useLanguage();
     const [stage, setStage] = useState<"phone" | "code" | "password">("phone");
-    const [label, setLabel] = useState("My Premium account");
+    const [label, setLabel] = useState(t("My Premium account"));
     const [phone, setPhone] = useState("");
     const [code, setCode] = useState("");
     const [password, setPassword] = useState("");
@@ -68,7 +70,7 @@ export default function PremiumConnection({
             !/^\+[1-9][0-9]{6,14}$/.test(normalizedPhone)
         ) {
             setError(
-                "Enter your phone number with its country code, such as +441234567890.",
+                t("Enter your phone number with its country code, such as +441234567890."),
             );
             return;
         }
@@ -92,7 +94,7 @@ export default function PremiumConnection({
                 const active = challenge.current;
                 if (!active)
                     throw new Error(
-                        "This connection request expired. Start again.",
+                        t("This connection request expired. Start again."),
                     );
                 const result = await api.verifyPremiumLogin(
                     active.challenge_id,
@@ -155,33 +157,31 @@ export default function PremiumConnection({
             <h3 id="premium-connect-heading">
                 <ShieldCheck size={18} /> Connect a Premium Account
             </h3>
-            <ol className="premium-steps" aria-label="Connection progress">
+            <ol className="premium-steps" aria-label={t("Connection progress")}>
                 <li
                     aria-current={stage === "phone" ? "step" : undefined}
                     data-complete={stage !== "phone"}
                 >
-                    Account
+                    {t("Account")}
                 </li>
                 <li
                     aria-current={stage === "code" ? "step" : undefined}
                     data-complete={stage === "password"}
                 >
-                    Login code
+                    {t("Login code")}
                 </li>
                 <li aria-current={stage === "password" ? "step" : undefined}>
-                    Verification
+                    {t("Verification")}
                 </li>
             </ol>
             <p>
-                Your account must already have Telegram Premium and access to
-                this drive’s channel. Login happens here; your code and two-step
-                password are not saved.
+                {t("Your account must already have Telegram Premium and access to this drive’s channel. Login happens here; your code and two-step password are not saved.")}
             </p>
             <fieldset disabled={busy || Boolean(blockedReason)}>
                 {stage === "phone" ? (
                     <>
                         <label htmlFor="premium-account-label">
-                            Account Name
+                            {t("Account Name")}
                         </label>
                         <input
                             id="premium-account-label"
@@ -191,7 +191,7 @@ export default function PremiumConnection({
                             autoComplete="off"
                             onChange={(event) => setLabel(event.target.value)}
                         />
-                        <label htmlFor="premium-phone">Phone Number</label>
+                        <label htmlFor="premium-phone">{t("Phone Number")}</label>
                         <input
                             id="premium-phone"
                             ref={focusField}
@@ -208,14 +208,13 @@ export default function PremiumConnection({
                             id="premium-phone-help"
                             className="management-caption"
                         >
-                            Include the + country code. Telegram will send a
-                            login code for this account.
+                            {t("Include the + country code. Telegram will send a login code for this account.")}
                         </p>
                     </>
                 ) : stage === "code" ? (
                     <>
                         <label htmlFor="premium-code">
-                            Telegram Login Code
+                            {t("Telegram Login Code")}
                         </label>
                         <input
                             id="premium-code"
@@ -232,14 +231,13 @@ export default function PremiumConnection({
                             id="premium-code-help"
                             className="management-caption"
                         >
-                            Enter the code from Telegram. This request expires
-                            after five minutes.
+                            {t("Enter the code from Telegram. This request expires after five minutes.")}
                         </p>
                     </>
                 ) : (
                     <>
                         <label htmlFor="premium-2fa">
-                            Telegram Two-Step Password
+                            {t("Telegram Two-Step Password")}
                         </label>
                         <input
                             id="premium-2fa"
@@ -254,8 +252,7 @@ export default function PremiumConnection({
                             }
                         />
                         <p className="management-caption">
-                            This account has two-step verification. Enter its
-                            Telegram password.
+                            {t("This account has two-step verification. Enter its Telegram password.")}
                         </p>
                     </>
                 )}
@@ -266,8 +263,8 @@ export default function PremiumConnection({
                 <p role="status">
                     <Spinner />
                     {stage === "phone"
-                        ? "Requesting a Telegram Login Code…"
-                        : "Verifying your Telegram account…"}
+                        ? t("Requesting a Telegram Login Code…")
+                        : t("Verifying your Telegram account…")}
                 </p>
             )}
             <div className="management-actions">
@@ -277,12 +274,12 @@ export default function PremiumConnection({
                 >
                     {busy ? <Spinner /> : <Check size={17} />}
                     {remaining
-                        ? `Try Again in ${remaining}s`
+                        ? t("Try Again in {seconds}s", { seconds: remaining })
                         : stage === "phone"
-                          ? "Send Login Code"
+                          ? t("Send Login Code")
                           : stage === "code"
-                            ? "Verify Code"
-                            : "Connect Account"}
+                            ? t("Verify Code")
+                            : t("Connect Account")}
                 </button>
                 <button
                     type="button"
@@ -290,13 +287,11 @@ export default function PremiumConnection({
                     disabled={busy}
                     onClick={onCancel}
                 >
-                    Cancel Connection
+                    {t("Cancel Connection")}
                 </button>
             </div>
             <p className="management-caption">
-                After verification, the account is saved privately for this
-                installation. Restart TGDrive to use it. Treat the saved session
-                as an account credential.
+                {t("After verification, the account is saved privately for this installation. Restart TGDrive to use it. Treat the saved session as an account credential.")}
             </p>
         </form>
     );

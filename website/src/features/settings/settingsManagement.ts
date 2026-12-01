@@ -3,6 +3,7 @@ import type {
     ManagementSettings,
     ManagementUpdate,
 } from "../../shared/types";
+import { t } from "../../shared/i18n";
 
 export const MAX_STORAGE_CLIENTS = 50;
 
@@ -73,12 +74,12 @@ export function prepareConnectionUpdate(
         !Number.isSafeInteger(Number(draft.apiId.trim())) ||
         Number(draft.apiId.trim()) > 2147483647
     ) {
-        throw new Error("Enter a Telegram API ID between 1 and 2147483647.");
+        throw new Error(t("Enter a Telegram API ID between 1 and 2147483647."));
     }
     const apiHash = draft.apiHash.trim();
     if (apiHash && !/^[a-fA-F0-9]{32}$/.test(apiHash)) {
         throw new Error(
-            "The API Hash must contain exactly 32 hexadecimal characters.",
+            t("The API Hash must contain exactly 32 hexadecimal characters."),
         );
     }
     if (
@@ -86,7 +87,9 @@ export function prepareConnectionUpdate(
         MAX_STORAGE_CLIENTS
     )
         throw new Error(
-            `You can configure up to ${MAX_STORAGE_CLIENTS} storage clients.`,
+            t("You can configure up to {max} storage clients.", {
+                max: MAX_STORAGE_CLIENTS,
+            }),
         );
     const clients = draft.clients
         .filter((client) => !client.removed)
@@ -98,16 +101,25 @@ export function prepareConnectionUpdate(
                 /[\u0000-\u001f\u007f-\u009f]/.test(label)
             )
                 throw new Error(
-                    "Give each client a name of 1–80 characters without control characters.",
+                    t("Give each client a name of 1–80 characters without control characters."),
                 );
             const credential = client.credential.trim();
             if (!client.id && !credential)
                 throw new Error(
-                    `Enter the ${client.kind === "bot" ? "bot token" : "Telethon Session"} for ${label}.`,
+                    t("Enter the {credential} for {label}.", {
+                        credential:
+                            client.kind === "bot"
+                                ? t("bot token")
+                                : "Telethon Session",
+                        label,
+                    }),
                 );
             if (credential.length > 8192)
                 throw new Error(
-                    `The credential for ${label} is too long. Check the copied value.`,
+                    t(
+                        t("The credential for {label} is too long. Check the copied value."),
+                        { label },
+                    ),
                 );
             if (
                 credential &&
@@ -115,7 +127,9 @@ export function prepareConnectionUpdate(
                 !/^[1-9][0-9]{4,14}:[A-Za-z0-9_-]{20,}$/.test(credential)
             ) {
                 throw new Error(
-                    `Enter a valid Telegram bot token for ${label}.`,
+                    t("Enter a valid Telegram bot token for {label}.", {
+                        label,
+                    }),
                 );
             }
             return {
@@ -127,7 +141,7 @@ export function prepareConnectionUpdate(
             };
         });
     if (!clients.some((client) => client.kind === "bot" && client.enabled))
-        throw new Error("Keep at least one enabled storage bot.");
+        throw new Error(t("Keep at least one enabled storage bot."));
     return {
         expected_revision: draft.revision,
         api_id: Number(draft.apiId.trim()),
@@ -141,20 +155,20 @@ export function clientConnectionLabel(client: {
     healthy: boolean;
     connection_check?: ManagedClient["connection_check"];
 }): string {
-    if (!client.enabled) return "Disabled in saved configuration";
-    if (client.connection_check === "queued") return "Waiting to check";
-    if (client.connection_check === "checking") return "Checking connection…";
-    if (client.connection_check === "waiting") return "Waiting to retry…";
-    if (client.connection_check === "failed") return "Check failed";
+    if (!client.enabled) return t("Disabled in saved configuration");
+    if (client.connection_check === "queued") return t("Waiting to check");
+    if (client.connection_check === "checking") return t("Checking connection…");
+    if (client.connection_check === "waiting") return t("Waiting to retry…");
+    if (client.connection_check === "failed") return t("Check failed");
     if (
         client.connection_check === "passed" &&
         !(client.connected && client.healthy)
     )
-        return "Verified · runtime disconnected";
-    if (client.connected === false) return "Disconnected";
-    if (client.connected === true && client.healthy) return "Connected";
-    if (client.connected === true) return "Connected · needs attention";
-    return "Not connected";
+        return t("Verified · runtime disconnected");
+    if (client.connected === false) return t("Disconnected");
+    if (client.connected === true && client.healthy) return t("Connected");
+    if (client.connected === true) return t("Connected · needs attention");
+    return t("Not connected");
 }
 
 export function clientDisplayName(

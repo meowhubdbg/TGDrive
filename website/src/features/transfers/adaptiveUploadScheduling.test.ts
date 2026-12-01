@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubDeviceLocks } from "./transferTestLocks";
 import { TransferManager } from "./transfers";
 import type { UploadChunkTransport } from "./uploadTransport";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const FILE_SIZE = 8 * 1024 * 1024;
 const managers: TransferManager[] = [];

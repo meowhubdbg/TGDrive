@@ -5,6 +5,7 @@ import { errorMessage, request } from "../../shared/api";
 import { ErrorNotice, Modal, Spinner } from "../../shared/components";
 import { formatBytes } from "../../shared/types";
 import "./ThumbnailSettings.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export type ThumbnailRebuild = {
     status:
@@ -40,6 +41,7 @@ export default function ThumbnailSettings({
 }: {
     demoMode?: boolean;
 }) {
+    useLanguage();
     const [state, setState] = useState<ThumbnailRebuild | null>(null);
     const [confirm, setConfirm] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -117,12 +119,11 @@ export default function ThumbnailSettings({
     return (
         <Fieldset
             className="performance-setting-group thumbnail-settings"
-            legend="Thumbnails"
+            legend={t("Thumbnails")}
         >
             <p className="settings-help">
-                New uploads generate thumbnails automatically. Rebuild covers
-                for files already stored, including old or missing covers.
-                Originals stay unchanged.
+                {t("New uploads generate thumbnails automatically. Rebuild covers for files already stored, including old or missing covers.")}
+                {t("Originals stay unchanged.")}
             </p>
             {state && state.status !== "idle" && (
                 <div className="thumbnail-rebuild-status">
@@ -130,7 +131,7 @@ export default function ThumbnailSettings({
                         {running && <Spinner />} {state.phase}
                     </p>
                     <progress
-                        aria-label="Thumbnail rebuild progress"
+                        aria-label={t("Thumbnail rebuild progress")}
                         max={100}
                         value={percent}
                     />
@@ -155,7 +156,7 @@ export default function ThumbnailSettings({
                     </p>
                     {(state.recent_issues?.length || 0) > 0 && (
                         <details>
-                            <summary>Recent skipped or failed files</summary>
+                            <summary>{t("Recent skipped or failed files")}</summary>
                             <ul>
                                 {state.recent_issues?.map((issue, i) => (
                                     <li key={i}>
@@ -176,28 +177,21 @@ export default function ThumbnailSettings({
                 onClick={() => (running ? void change(true) : setConfirm(true))}
             >
                 {busy ? <Spinner /> : <RefreshCw size={16} />}{" "}
-                {running ? "Cancel rebuild" : "Regenerate all thumbnails"}
+                {running ? t("Cancel rebuild") : t("Regenerate all thumbnails")}
             </Button>
             {confirm && (
                 <Modal
-                    title="Regenerate all thumbnails?"
+                    title={t("Regenerate all thumbnails?")}
                     onClose={() => {
                         if (!busy) setConfirm(false);
                     }}
                     initialFocus="[data-cancel-rebuild]"
                 >
                     <p>
-                        This can take a long time and use substantial bandwidth
-                        when many files are stored. Cached data is reused where
-                        possible; some formats, especially PDFs, need larger
-                        reads.
+                        {t("This can take a long time and use substantial bandwidth when many files are stored. Cached data is reused where possible; some formats, especially PDFs, need larger reads.")}
                     </p>
                     <p>
-                        The task runs on the server after you close this page.
-                        It processes one file at a time, yields to active
-                        transfers and playback, and can be cancelled here. Some
-                        unsupported or oversized files will keep their existing
-                        cover or icon.
+                        {t("The task runs on the server after you close this page. It processes one file at a time, yields to active transfers and playback, and can be cancelled here. Some unsupported or oversized files will keep their existing cover or icon.")}
                     </p>
                     <ErrorNotice message={error} />
                     <div className="thumbnail-rebuild-actions">

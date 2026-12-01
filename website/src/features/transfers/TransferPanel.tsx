@@ -45,6 +45,7 @@ import {
     formatProgressPercent,
 } from "./progress";
 import "./TransferPanel.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function TransferPanel({
     items,
@@ -63,6 +64,7 @@ export default function TransferPanel({
     finishedControls?: ReactNode;
     finishedEmpty?: ReactNode;
 }) {
+    useLanguage();
     // The Transfers page is global; the floating receipt belongs to this browser.
     items = expandedPage
         ? items
@@ -130,16 +132,16 @@ export default function TransferPanel({
     const deviceMessage = deviceUploadMessage(items, deviceUploadsPending);
     const categories = expandedPage
         ? [
-              { key: "running", label: "Running" },
-              { key: "queued", label: "Queued" },
-              { key: "finished", label: "Finished" },
+              { key: "running", label: t("Running") },
+              { key: "queued", label: t("Queued") },
+              { key: "finished", label: t("Finished") },
           ]
         : [
-              { key: "running", label: "Running" },
-              { key: "queued", label: "Queued" },
-              { key: "error", label: "Needs Attention" },
-              { key: "completed", label: "Completed" },
-              { key: "cancelled", label: "Cancelled" },
+              { key: "running", label: t("Running") },
+              { key: "queued", label: t("Queued") },
+              { key: "error", label: t("Needs Attention") },
+              { key: "completed", label: t("Completed") },
+              { key: "cancelled", label: t("Cancelled") },
           ];
     const groups = categories
         .map((category) => {
@@ -184,22 +186,22 @@ export default function TransferPanel({
         : 0;
     const pending = batches.filter((batch) => batch.pending).length;
     const hasArchiveOperations = items.some(isArchiveTransfer);
-    const operation = hasArchiveOperations ? "transfer" : "upload";
+    const operation = hasArchiveOperations ? t("transfer") : t("upload");
     const heading = batches.some((batch) => batch.active > 0)
         ? pending +
           (pending === 1
-              ? " " + operation + " in progress"
-              : " " + operation + "s in progress")
+              ? " " + operation + t(" in progress")
+              : " " + operation + t("s in progress"))
         : batches.some((batch) => batch.queued > 0)
           ? pending +
             (pending === 1
-                ? " " + operation + " waiting"
-                : " " + operation + "s waiting")
+                ? " " + operation + t(" waiting")
+                : " " + operation + t("s waiting"))
           : batches.some((batch) => batch.failed || batch.awaiting)
             ? hasArchiveOperations
-                ? "Transfers Need Attention"
-                : "Uploads Need Attention"
-            : "Transfers";
+                ? t("Transfers Need Attention")
+                : t("Uploads Need Attention")
+            : t("Transfers");
     const folderPickerSupported =
         "webkitdirectory" in document.createElement("input");
     const run = (task: Promise<unknown>) => {
@@ -213,23 +215,24 @@ export default function TransferPanel({
             remaining: result.remaining,
             text:
                 result.matched +
-                (result.matched === 1 ? " file" : " files") +
-                " added to the resume queue." +
+                (result.matched === 1
+                    ? t(" file added to the resume queue.")
+                    : t(" files added to the resume queue.")) +
                 (result.skipped
                     ? " " +
                       result.skipped +
-                      (result.skipped === 1 ? " file did" : " files did") +
-                      " not need resuming."
+                      (result.skipped === 1 ? t(" file did") : t(" files did")) +
+                      t(" not need resuming.")
                     : "") +
                 (result.remaining
                     ? " " +
                       result.remaining +
-                      " still need their original files."
+                      t(" still need their original files.")
                     : "") +
                 (result.unmatched
                     ? " " +
                       result.unmatched +
-                      " selected files did not match this upload."
+                      t(" selected files did not match this upload.")
                     : "") +
                 (result.errors.length ? " " + result.errors[0] : ""),
         });
@@ -239,8 +242,8 @@ export default function TransferPanel({
         return expandedPage ? (
             <div className="empty-state">
                 <Upload size={40} />
-                <h2>No Transfers Yet</h2>
-                <p>Uploads started from a folder in My Files appear here.</p>
+                <h2>{t("No Transfers Yet")}</h2>
+                <p>{t("Uploads started from a folder in My Files appear here.")}</p>
             </div>
         ) : null;
     return (
@@ -249,7 +252,7 @@ export default function TransferPanel({
             className={
                 "transfer-center " + (expandedPage ? "transfer-page" : "")
             }
-            aria-label="Transfers"
+            aria-label={t("Transfers")}
         >
             <header
                 className="transfer-heading"
@@ -263,8 +266,8 @@ export default function TransferPanel({
                     {expandedPage ? (
                         batches.length +
                         (batches.length === 1
-                            ? " transfer shown"
-                            : " transfers shown")
+                            ? t(" transfer shown")
+                            : t(" transfers shown"))
                     ) : collapsed ? (
                         <CollapsedTransferSummary
                             batches={batches}
@@ -284,7 +287,7 @@ export default function TransferPanel({
                                 )
                             }
                         >
-                            Cancel All
+                            {t("Cancel All")}
                         </button>
                     )}
                     {!expandedPage && (
@@ -296,16 +299,16 @@ export default function TransferPanel({
                             aria-controls="transfer-list"
                             aria-label={
                                 collapsed
-                                    ? "Show Transfer Details"
-                                    : "Hide Transfer Details"
+                                    ? t("Show Transfer Details")
+                                    : t("Hide Transfer Details")
                             }
                             title={
                                 collapsed
-                                    ? "Show Transfer Details"
-                                    : "Hide details; transfers keep running"
+                                    ? t("Show Transfer Details")
+                                    : t("Hide details; transfers keep running")
                             }
                         >
-                            {collapsed ? "Show" : "Hide"}
+                            {collapsed ? t("Show") : t("Hide")}
                             {collapsed ? (
                                 <ChevronUp size={15} />
                             ) : (
@@ -410,9 +413,9 @@ export default function TransferPanel({
                             id="transfer-clear"
                             className="text-button"
                             onClick={() => transfers.clearFinished()}
-                            title="Remove completed and cancelled transfers from this list"
+                            title={t("Remove completed and cancelled transfers from this list")}
                         >
-                            Clear Finished
+                            {t("Clear Finished")}
                         </button>
                     </div>
                 )}
@@ -420,16 +423,25 @@ export default function TransferPanel({
                 <Modal
                     title={
                         hasArchiveOperations
-                            ? "Cancel All Transfers?"
-                            : "Cancel All Uploads?"
+                            ? t("Cancel All Transfers?")
+                            : t("Cancel All Uploads?")
                     }
                     initialFocus="[data-keep-uploading]"
                     onClose={() => setCancelKeys(null)}
                 >
                     <p>
-                        Cancel {cancelCount} unfinished{" "}
-                        {cancelCount === 1 ? operation : operation + "s"}? Files
-                        already in your drive will be kept.
+                        {t(
+                            t("Cancel {count} unfinished {operation}? Files already in your drive will be kept."),
+                            {
+                                count: cancelCount,
+                                operation:
+                                    cancelCount === 1
+                                        ? operation
+                                        : hasArchiveOperations
+                                          ? t("transfers")
+                                          : t("uploads"),
+                            },
+                        )}
                     </p>
                     <div className="dialog-actions">
                         <button
@@ -438,8 +450,8 @@ export default function TransferPanel({
                             onClick={() => setCancelKeys(null)}
                         >
                             {hasArchiveOperations
-                                ? "Keep Running"
-                                : "Keep Uploading"}
+                                ? t("Keep Running")
+                                : t("Keep Uploading")}
                         </button>
                         <button
                             className="danger-button"
@@ -451,8 +463,8 @@ export default function TransferPanel({
                             }}
                         >
                             {hasArchiveOperations
-                                ? "Cancel Transfers"
-                                : "Cancel Uploads"}
+                                ? t("Cancel Transfers")
+                                : t("Cancel Uploads")}
                         </button>
                     </div>
                 </Modal>
@@ -469,7 +481,7 @@ export default function TransferPanel({
                 ref={input}
                 type="file"
                 hidden
-                aria-label="Choose Original File to Resume"
+                aria-label={t("Choose Original File to Resume")}
                 onChange={(event) => {
                     const file = event.target.files?.[0];
                     if (file) run(transfers.resume(resumeKey.current, file));
@@ -481,7 +493,7 @@ export default function TransferPanel({
                 type="file"
                 multiple
                 hidden
-                aria-label="Choose Original Files to Resume"
+                aria-label={t("Choose Original Files to Resume")}
                 onChange={(event) => {
                     const files = Array.from(event.target.files || []);
                     if (files.length) run(reselect(files));
@@ -496,7 +508,7 @@ export default function TransferPanel({
                 type="file"
                 multiple
                 hidden
-                aria-label="Choose Original Folder to Resume"
+                aria-label={t("Choose Original Folder to Resume")}
                 onChange={(event) => {
                     const files = Array.from(event.target.files || []);
                     if (files.length) run(reselect(files));
@@ -514,6 +526,7 @@ export function CollapsedTransferSummary({
     batches: TransferBatch[];
     deviceMessage: string | null;
 }) {
+    useLanguage();
     const hasArchiveOperations = batches.some((batch) =>
         batch.items.some(isArchiveTransfer),
     );
@@ -539,13 +552,13 @@ export function CollapsedTransferSummary({
         batches.every((batch) => batch.cancelled === batch.count);
     const pending = [
         uploading
-            ? uploading + (hasArchiveOperations ? " running" : " uploading")
+            ? uploading + (hasArchiveOperations ? t(" running") : t(" uploading"))
             : "",
-        queued ? queued + " queued" : "",
-        cancelling ? cancelling + " cancelling" : "",
+        queued ? queued + t(" queued") : "",
+        cancelling ? cancelling + t(" cancelling") : "",
         attention
             ? attention +
-              (attention === 1 ? " needs attention" : " need attention")
+              (attention === 1 ? t(" needs attention") : t(" need attention"))
             : "",
     ]
         .filter(Boolean)
@@ -554,17 +567,17 @@ export function CollapsedTransferSummary({
         pending ||
         (complete
             ? hasArchiveOperations
-                ? "Transfers complete"
-                : "Uploads complete"
+                ? t("Transfers complete")
+                : t("Uploads complete")
             : cancelled
               ? hasArchiveOperations
-                  ? "Transfers cancelled"
-                  : "Uploads cancelled"
+                  ? t("Transfers cancelled")
+                  : t("Uploads cancelled")
               : batches.length
                 ? hasArchiveOperations
-                    ? "Transfers finished"
-                    : "Uploads finished"
-                : "Transfers");
+                    ? t("Transfers finished")
+                    : t("Uploads finished")
+                : t("Transfers"));
     const StatusIcon = attention
         ? AlertCircle
         : uploading
@@ -578,7 +591,7 @@ export function CollapsedTransferSummary({
                 : Upload;
     const guidance =
         attention && !uploading && !queued && !cancelling
-            ? "Open details to continue"
+            ? t("Open details to continue")
             : deviceMessage;
     return (
         <span
@@ -603,18 +616,18 @@ function batchStatus(batch: TransferBatch, deviceStage: boolean) {
     const counts = [
         deviceStage
             ? batch.device.pending
-                ? "Uploading from device"
-                : "Received"
-            : "Uploading to Telegram",
+                ? t("Uploading from device")
+                : t("Received")
+            : t("Uploading to Telegram"),
     ];
     if (batch.count > 1 && (!deviceStage || batch.device.pending))
         counts.push(
             deviceStage
                 ? batch.device.received +
-                      " of " +
+                      t(" of ") +
                       batch.device.count +
-                      " received"
-                : batch.completed + " of " + batch.count + " uploaded",
+                      t(" received")
+                : batch.completed + t(" of ") + batch.count + t(" uploaded"),
         );
     const attention = batch.device.pending
         ? batch.items.filter(needsDeviceUpload)
@@ -623,9 +636,9 @@ function batchStatus(batch: TransferBatch, deviceStage: boolean) {
     const awaiting = attention.filter(
         (item) => item.state === "awaiting_file",
     ).length;
-    if (failed) counts.push(failed + " failed");
-    if (awaiting) counts.push(awaiting + " need originals");
-    if (batch.cancelled) counts.push(batch.cancelled + " cancelled");
+    if (failed) counts.push(failed + t(" failed"));
+    if (awaiting) counts.push(awaiting + t(" need originals"));
+    if (batch.cancelled) counts.push(batch.cancelled + t(" cancelled"));
     return counts.join(" · ");
 }
 
@@ -656,6 +669,7 @@ export function BatchTransfer({
     folderPickerSupported: boolean;
     resumeNotice?: { text: string; dismiss: () => void };
 }) {
+    useLanguage();
     const [filter, setFilter] = useState("all");
     const [limit, setLimit] = useState(20);
     const listId = useId();
@@ -729,9 +743,9 @@ export function BatchTransfer({
         locations.length === 1
             ? locations[0]
             : locations.length > 1
-              ? locations.length + " folders"
+              ? locations.length + t(" folders")
               : batch.items.every((item) => item.destination === "/")
-                ? "My Files"
+                ? t("My Files")
                 : "";
     if (hasFolder) {
         const source = batch.items.find(
@@ -800,19 +814,19 @@ export function BatchTransfer({
             (filter === "cancelled" && item.state === "cancelled"),
     );
     const filters = [
-        { key: "all", label: "All", count: batch.count },
-        { key: "active", label: "Active", count: activeCount },
+        { key: "all", label: t("All"), count: batch.count },
+        { key: "active", label: t("Active"), count: activeCount },
         {
             key: "attention",
-            label: "Needs Attention",
+            label: t("Needs Attention"),
             count: batch.failed + batch.awaiting,
         },
         {
             key: "completed",
-            label: deviceStage ? "Received" : "Done",
+            label: deviceStage ? t("Received") : t("Done"),
             count: deviceStage ? receivedCount : batch.completed,
         },
-        { key: "cancelled", label: "Cancelled", count: batch.cancelled },
+        { key: "cancelled", label: t("Cancelled"), count: batch.cancelled },
     ].filter(
         (entry) =>
             entry.key === "all" || entry.count > 0 || entry.key === filter,
@@ -842,7 +856,7 @@ export function BatchTransfer({
                     <button
                         type="button"
                         className="icon-button"
-                        aria-label={"Dismiss resume result for " + batch.name}
+                        aria-label={t("Dismiss resume result for ") + batch.name}
                         onClick={resumeNotice.dismiss}
                     >
                         <X size={16} aria-hidden="true" />
@@ -854,7 +868,7 @@ export function BatchTransfer({
                     <button
                         type="button"
                         className="transfer-batch-toggle"
-                        aria-label={expanded ? "Hide Files" : "Show Files"}
+                        aria-label={expanded ? t("Hide Files") : t("Show Files")}
                         aria-describedby={listId + "-name"}
                         aria-expanded={expanded}
                         aria-controls={listId}
@@ -934,8 +948,8 @@ export function BatchTransfer({
                 {canShowFolder && folderItem && onLocate && (
                     <button
                         className="icon-button transfer-batch-locate"
-                        aria-label={"Show " + batch.name + " folder"}
-                        title="Show Folder"
+                        aria-label={t("Show {name} folder", { name: batch.name })}
+                        title={t("Show Folder")}
                         onClick={() => onLocate(folderItem, true)}
                     >
                         <FolderOpen size={18} />
@@ -944,8 +958,8 @@ export function BatchTransfer({
                 {canCancel && (
                     <button
                         className="icon-button transfer-batch-cancel"
-                        aria-label="Cancel Upload"
-                        title="Cancel Upload"
+                        aria-label={t("Cancel Upload")}
+                        title={t("Cancel Upload")}
                         onClick={() => run(transfers.cancelBatch(batch.id))}
                     >
                         <X size={18} />
@@ -955,9 +969,9 @@ export function BatchTransfer({
                     <progress
                         aria-label={
                             (deviceStage
-                                ? "Device upload"
-                                : "Telegram upload") +
-                            " progress for " +
+                                ? t("Device upload")
+                                : t("Telegram upload")) +
+                            t(" progress for ") +
                             batch.name
                         }
                         max={1}
@@ -983,8 +997,8 @@ export function BatchTransfer({
                             <span
                                 title={
                                     deviceStage
-                                        ? "Estimated upload time from your device. Server verification may take longer."
-                                        : "Estimated upload time to Telegram. Publishing and retries may take longer."
+                                        ? t("Estimated upload time from your device. Server verification may take longer.")
+                                        : t("Estimated upload time to Telegram. Publishing and retries may take longer.")
                                 }
                             >
                                 About{" "}
@@ -1013,8 +1027,8 @@ export function BatchTransfer({
                                 >
                                     <FileUp size={15} />
                                     {hasFolder
-                                        ? "Choose Folder"
-                                        : "Choose Files"}
+                                        ? t("Choose Folder")
+                                        : t("Choose Files")}
                                 </button>
                             )}
                         {batch.items.some(
@@ -1031,7 +1045,7 @@ export function BatchTransfer({
                                 }
                             >
                                 <RotateCcw size={14} />
-                                Retry Failed
+                                {t("Retry Failed")}
                             </button>
                         )}
                     </div>
@@ -1044,7 +1058,7 @@ export function BatchTransfer({
                             <div
                                 className="transfer-filters"
                                 role="group"
-                                aria-label={"Files shown for " + batch.name}
+                                aria-label={t("Files shown for ") + batch.name}
                             >
                                 {filters.map((entry) => (
                                     <button
@@ -1083,7 +1097,7 @@ export function BatchTransfer({
                     </div>
                     {!filtered.length && (
                         <p className="transfer-no-files">
-                            No files in this view.
+                            {t("No files in this view.")}
                         </p>
                     )}
                     {filtered.length > limit && (
@@ -1124,6 +1138,7 @@ function TransferRow({
     run: (task: Promise<unknown>) => void;
     onChooseFile: (key: string) => void;
 }) {
+    useLanguage();
     const fullLocation = item.location?.available
         ? item.location.folder_label || ""
         : item.location?.reason || "";
@@ -1151,10 +1166,10 @@ function TransferRow({
     const sourceWaiting =
         checkingSource &&
         [
-            "Checking source…",
-            "Starting URL import…",
-            "Starting torrent import…",
-            "Reading torrent metadata…",
+            t("Checking source…"),
+            t("Starting URL import…"),
+            t("Starting torrent import…"),
+            t("Reading torrent metadata…"),
         ].includes(item.phase) &&
         item.serverStatus !== "queued" &&
         now - (item.startedAt || item.createdAt || now) >= 5000;
@@ -1245,7 +1260,7 @@ function TransferRow({
                 {needsOriginal ? (
                     <div className="transfer-recovery">
                         <span className="transfer-recovery-message">
-                            Choose the original file to resume
+                            {t("Choose the original file to resume")}
                         </span>
                         <button
                             className="secondary-button transfer-recovery-button"
@@ -1268,7 +1283,7 @@ function TransferRow({
                             {!received &&
                                 (item.state === "verifying" ||
                                     checkingSource) && <Spinner />}
-                            {received ? "Received" : item.phase}
+                            {received ? t("Received") : item.phase}
                         </span>
                     )
                 )}
@@ -1299,14 +1314,14 @@ function TransferRow({
                             className="transfer-bytes"
                             title={
                                 !received && item.state === "receiving"
-                                    ? "Bytes sent by this browser. Resume positions are saved only after the server confirms each chunk."
+                                    ? t("Bytes sent by this browser. Resume positions are saved only after the server confirms each chunk.")
                                     : !received &&
                                         item.jobId &&
                                         ["uploading", "finalizing"].includes(
                                             item.stage || "",
                                         ) &&
                                         !finished
-                                      ? "Bytes sent to Telegram, including parts still uploading. Each part appears in the channel after it finishes."
+                                      ? t("Bytes sent to Telegram, including parts still uploading. Each part appears in the channel after it finishes.")
                                       : undefined
                             }
                         >
@@ -1346,14 +1361,14 @@ function TransferRow({
                     <div
                         className="transfer-precheck-progress"
                         role="progressbar"
-                        aria-label={item.phase + " for " + item.name}
+                        aria-label={item.phase + t(" for ") + item.name}
                     >
                         <span />
                     </div>
                 )}
                 {liveMetrics && !checkingSource && (
                     <progress
-                        aria-label={item.phase + " for " + item.name}
+                        aria-label={item.phase + t(" for ") + item.name}
                         max={1}
                         value={meter.fraction}
                     />
@@ -1361,8 +1376,8 @@ function TransferRow({
                 {sourceWaiting && (
                     <span className="transfer-source-wait">
                         {item.jobId
-                            ? "The source is taking longer to respond. You can keep browsing."
-                            : "Waiting for server confirmation. You can keep browsing."}
+                            ? t("The source is taking longer to respond. You can keep browsing.")
+                            : t("Waiting for server confirmation. You can keep browsing.")}
                     </span>
                 )}
                 {deviceMessage && (
@@ -1378,8 +1393,8 @@ function TransferRow({
                 {canLocate && (
                     <button
                         className="icon-button"
-                        aria-label={"Show " + item.name + " in folder"}
-                        title="Show in Folder"
+                        aria-label={t("Show {name} in folder", { name: item.name })}
+                        title={t("Show in Folder")}
                         onClick={() => onLocate?.(item)}
                     >
                         <FolderOpen size={18} />
@@ -1390,7 +1405,7 @@ function TransferRow({
                     !needsOriginal && (
                         <button
                             className="icon-button"
-                            aria-label={"Retry " + item.name}
+                            aria-label={t("Retry ") + item.name}
                             onClick={() => run(transfers.retry(item.key))}
                         >
                             <RotateCcw size={17} />
@@ -1400,7 +1415,7 @@ function TransferRow({
                     (isTransferActive(item) || item.state === "error") && (
                         <button
                             className="icon-button"
-                            aria-label={"Cancel " + item.name}
+                            aria-label={t("Cancel ") + item.name}
                             onClick={() => run(transfers.cancel(item.key))}
                         >
                             <X size={18} />
@@ -1475,6 +1490,7 @@ export function TransferMetrics({
     item: Transfer;
     now: number;
 }) {
+    useLanguage();
     const details = transferDetails(item, now);
     const meter = transferProgress(item);
     const remaining =
@@ -1493,7 +1509,7 @@ export function TransferMetrics({
             {details.rate ? (
                 <span
                     className="transfer-speed"
-                    title="Speed during this stage"
+                    title={t("Speed during this stage")}
                 >
                     {formatBytes(details.rate)}/s
                 </span>
@@ -1503,8 +1519,8 @@ export function TransferMetrics({
                     className="transfer-eta"
                     title={
                         isArchiveTransfer(item)
-                            ? "Estimated time for this stage. Saving files may take longer."
-                            : "Estimated upload time for this stage. Verification and publishing may take longer."
+                            ? t("Estimated time for this stage. Saving files may take longer.")
+                            : t("Estimated upload time for this stage. Verification and publishing may take longer.")
                     }
                 >
                     About {formatDuration(Math.max(1, Math.ceil(details.eta)))}{" "}
@@ -1513,14 +1529,14 @@ export function TransferMetrics({
             )}
             {details.timing === "stalled" && (
                 <span className="transfer-timing-state">
-                    No recent progress
+                    {t("No recent progress")}
                 </span>
             )}
             {details.timing === "waiting" && (
                 <span className="transfer-timing-state">
                     {item.stage === "source_retry_wait"
-                        ? "Waiting to retry source"
-                        : "Waiting for Telegram"}
+                        ? t("Waiting to retry source")
+                        : t("Waiting for Telegram")}
                 </span>
             )}
             {details.timing === "finishing" && (

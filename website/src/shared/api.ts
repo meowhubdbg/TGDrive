@@ -16,6 +16,7 @@ import type {
     FolderUploadMetadata,
     TransferLocation,
 } from "./types";
+import { t } from "./i18n";
 export class ApiError extends Error {
     constructor(
         message: string,
@@ -75,12 +76,12 @@ export async function request<T>(
             throw error;
         if (error instanceof DOMException && error.name === "TimeoutError")
             throw new ApiError(
-                "TGDrive took too long to respond. Try again.",
+                t("TGDrive took too long to respond. Try again."),
                 408,
                 "REQUEST_TIMEOUT",
             );
         throw new ApiError(
-            "Could not reach TGDrive. Check your connection and try again.",
+            t("Could not reach TGDrive. Check your connection and try again."),
         );
     }
     let data: Record<string, unknown> = {};
@@ -88,7 +89,7 @@ export async function request<T>(
         if (text) data = JSON.parse(text);
     } catch {
         throw new ApiError(
-            "The server returned an unreadable response. Try Again.",
+            t("The server returned an unreadable response. Try Again."),
             response.status,
         );
     }
@@ -106,7 +107,7 @@ export async function request<T>(
                   ? data.error
                   : typeof data.status === "string"
                     ? data.status
-                    : "The request could not be completed.";
+                    : t("The request could not be completed.");
         if (data.code === "SETTINGS_RESTART_REQUIRED")
             window.dispatchEvent(new Event("tgdrive:restart-required"));
         notifyDemoFilesReadOnly(data.code);
@@ -430,5 +431,5 @@ export const api = {
 export function errorMessage(error: unknown): string {
     return error instanceof Error
         ? error.message
-        : "Something went wrong. Please try again.";
+        : t("Something went wrong. Please try again.");
 }

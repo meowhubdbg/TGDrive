@@ -3,8 +3,10 @@ import { ShieldCheck } from "lucide-react";
 import BrandLogo from "../shared/BrandLogo";
 import { api, errorMessage } from "../shared/api";
 import { ErrorNotice, Spinner } from "../shared/components";
+import { t, useLanguage } from "../shared/i18n";
 
 export default function Login({ onSuccess }: { onSuccess: () => void }) {
+    useLanguage();
     const [password, setPassword] = useState("");
     const [shown, setShown] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -34,10 +36,10 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
                 aria-labelledby="login-title"
             >
                 <ShieldCheck className="login-symbol" size={36} />
-                <h1 id="login-title">Your files, your space.</h1>
-                <p>Log in to your private drive.</p>
+                <h1 id="login-title">{t("Your files, your space.")}</h1>
+                <p>{t("Log in to your private drive.")}</p>
                 <form onSubmit={(event) => void submit(event)}>
-                    <label htmlFor="owner-password">Password</label>
+                    <label htmlFor="owner-password">{t("Password")}</label>
                     <div className="password-field">
                         <input
                             id="owner-password"
@@ -57,7 +59,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
                             aria-pressed={shown}
                             onClick={() => setShown(!shown)}
                         >
-                            {shown ? "Hide" : "Show"}
+                            {shown ? t("Hide") : t("Show")}
                         </button>
                     </div>
                     <ErrorNotice message={error} />
@@ -70,16 +72,16 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
                                 <Spinner /> Logging in…
                             </>
                         ) : (
-                            "Log in"
+                            t("Log in")
                         )}
                     </button>
                 </form>
                 <p className="login-note">
-                    Use the owner password configured for this installation.
+                    {t("Use the owner password configured for this installation.")}
                 </p>
             </section>
             <p className="login-footer">
-                Private by default. Share only what you choose.
+                {t("Private by default. Share only what you choose.")}
             </p>
         </main>
     );

@@ -13,6 +13,9 @@ import { summarizeBatches } from "./transferBatches";
 import { mergeHistory } from "./transferHistory";
 import { fromJob, type Transfer } from "./transfers";
 import type { Job } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 function job(change: Partial<Job> = {}): Job {
     return {

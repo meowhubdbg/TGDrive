@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadBookImage, MAX_BOOK_IMAGE } from "./bookImage";
+import { setLanguage } from "../../../shared/i18n";
+
+setLanguage("en");
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();

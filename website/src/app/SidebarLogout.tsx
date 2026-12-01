@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api, errorMessage } from "../shared/api";
 import { Spinner } from "../shared/components";
+import { t, useLanguage } from "../shared/i18n";
 
 export default function SidebarLogout({
     onLoggedOut,
 }: {
     onLoggedOut: () => void;
 }) {
+    useLanguage();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const button = useRef<HTMLButtonElement>(null);
@@ -34,11 +36,11 @@ export default function SidebarLogout({
                 className="sidebar-logout"
                 disabled={busy}
                 aria-busy={busy}
-                title="Log out of this browser. Server transfers continue."
+                title={t("Log out of this browser. Server transfers continue.")}
                 onClick={() => void logout()}
             >
                 {busy ? <Spinner /> : <LogOut size={18} />}
-                {busy ? "Logging out…" : "Log Out"}
+                {busy ? t("Logging out…") : t("Log Out")}
             </button>
             {error && (
                 <p className="sidebar-logout-error" role="alert">

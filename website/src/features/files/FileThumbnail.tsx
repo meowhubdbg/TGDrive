@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileIcon } from "../../shared/components";
 import type { DriveItem } from "../../shared/types";
 import { fetchThumbnail, thumbnailCandidate, thumbnailUrl } from "./thumbnails";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function FileThumbnail({
     item,
@@ -12,6 +13,7 @@ export default function FileThumbnail({
     auth: string;
     disabled?: boolean;
 }) {
+    useLanguage();
     const target = useRef<HTMLDivElement>(null);
     const [source, setSource] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -100,7 +102,7 @@ export default function FileThumbnail({
                     />
                     {item.type !== "folder" && (
                         <span className="file-tile-format">
-                            {(item.name.split(".").at(-1) || "File")
+                            {(item.name.split(".").at(-1) || t("File"))
                                 .slice(0, 8)
                                 .toUpperCase()}
                         </span>

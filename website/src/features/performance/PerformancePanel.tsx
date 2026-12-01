@@ -16,6 +16,7 @@ import {
     type PerformanceHistory,
 } from "./performanceApi";
 import "./Performance.css";
+import { getLanguage, t, useLanguage } from "../../shared/i18n";
 
 type MetricKey =
     | "cpu_percent"
@@ -106,6 +107,7 @@ function MetricChart({
     bucketSeconds?: number;
     historical?: boolean;
 }) {
+    useLanguage();
     const [selectedAt, setSelectedAt] = useState<number | null>(null);
     const [hoverAt, setHoverAt] = useState<number | null>(null);
     const [hoverPosition, setHoverPosition] = useState({ left: 8, top: 8 });
@@ -146,9 +148,9 @@ function MetricChart({
         >
             <div className="performance-chart-heading">
                 <h3>{title}</h3>
-                <strong title="Current reading">
+                <strong title={t("Current reading")}>
                     {current}
-                    <small className="performance-chart-now">Now</small>
+                    <small className="performance-chart-now">{t("Now")}</small>
                 </strong>
             </div>
             {series.length > 1 && (
@@ -191,7 +193,7 @@ function MetricChart({
                             viewBox="0 0 600 130"
                             preserveAspectRatio="none"
                             role="img"
-                            aria-label={title + " over time"}
+                            aria-label={title + t(" over time")}
                             onPointerMove={(event) => {
                                 if (event.pointerType !== "mouse") return;
                                 const bounds =
@@ -243,7 +245,7 @@ function MetricChart({
                         >
                             <desc>
                                 {note +
-                                    " Missing readings and interruptions are left as gaps."}
+                                    t(" Missing readings and interruptions are left as gaps.")}
                             </desc>
                             <path
                                 d="M0 12H600 M0 62H600 M0 112H600"
@@ -327,7 +329,7 @@ function MetricChart({
                                     <span key={key}>
                                         {label}:{" "}
                                         {selected[key] === null
-                                            ? "No reading"
+                                            ? t("No reading")
                                             : format(selected[key])}
                                     </span>
                                 ))}
@@ -338,15 +340,15 @@ function MetricChart({
                         <span>
                             {historical
                                 ? metricTime(first)
-                                : historyDuration(last - first) + " ago"}
+                                : t("{duration} ago", { duration: historyDuration(last - first) })}
                         </span>
                         <span>
-                            {historical ? metricTime(last) : "Latest reading"}
+                            {historical ? metricTime(last) : t("Latest reading")}
                         </span>
                     </div>
                     <label className="performance-chart-scrubber">
                         <span className="sr-only">
-                            {"Inspect " + title + " samples"}
+                            {t("Inspect {title} samples", { title })}
                         </span>
                         <input
                             type="range"
@@ -370,11 +372,11 @@ function MetricChart({
                                                   label +
                                                   " " +
                                                   (selected[key] === null
-                                                      ? "no reading"
+                                                      ? t("no reading")
                                                       : format(selected[key])),
                                           )
                                           .join(", ")
-                                    : "No reading"
+                                    : t("No reading")
                             }
                         />
                     </label>
@@ -392,9 +394,9 @@ function MetricChart({
                             <span>
                                 {scope === "cpu_scope"
                                     ? selected.cpu_scope === "cgroup"
-                                        ? "Container reading"
-                                        : "Host reading"
-                                    : "Interface " + selected.network_interface}
+                                        ? t("Container reading")
+                                        : t("Host reading")
+                                    : t("Interface ") + selected.network_interface}
                             </span>
                         )}
                         {series.map(({ key, label, secondary }) => (
@@ -410,7 +412,7 @@ function MetricChart({
                                 <strong>
                                     {selected && selected[key] !== null
                                         ? format(selected[key])
-                                        : "No reading"}
+                                        : t("No reading")}
                                 </strong>
                             </span>
                         ))}
@@ -420,7 +422,7 @@ function MetricChart({
                                 className="text-button"
                                 onClick={() => setSelectedAt(null)}
                             >
-                                Live
+                                {t("Live")}
                             </button>
                         )}
                     </div>
@@ -428,14 +430,14 @@ function MetricChart({
             ) : (
                 <p className="performance-chart-collecting">
                     {historical
-                        ? "No recorded readings in this range."
+                        ? t("No recorded readings in this range.")
                         : available
-                          ? "Collecting the next reading…"
-                          : "No history yet. Readings appear as the server samples activity."}
+                          ? t("Collecting the next reading…")
+                          : t("No history yet. Readings appear as the server samples activity.")}
                 </p>
             )}
             <p className="performance-chart-note">
-                {quiet ? "Idle during this observed window. " : ""}
+                {quiet ? t("Idle during this observed window. ") : ""}
                 {note}
             </p>
         </Paper>
@@ -454,6 +456,24 @@ const HISTORY_RANGES = {
 };
 export function historyDuration(seconds: number): string {
     const rounded = Math.max(0, Math.floor(seconds));
+    // Duration units: English keeps the short abbreviations the tests assert
+    // ("3 min 45 sec", "1 hr"); Hebrew uses full words with singular/plural.
+    const words: Record<string, [string, string]> =
+        getLanguage() === "he"
+            ? {
+                  day: ["יום", "ימים"],
+                  hr: ["שעה", "שעות"],
+                  min: ["דקה", "דקות"],
+                  sec: ["שנייה", "שניות"],
+              }
+            : {
+                  day: ["day", "days"],
+                  hr: ["hr", "hr"],
+                  min: ["min", "min"],
+                  sec: ["sec", "sec"],
+              };
+    const part = (count: number, unit: "day" | "hr" | "min" | "sec") =>
+        count + " " + words[unit][count === 1 ? 0 : 1];
     for (const [unit, suffix, nextUnit, nextSuffix] of [
         [86400, "day", 3600, "hr"],
         [3600, "hr", 60, "min"],
@@ -463,15 +483,12 @@ export function historyDuration(seconds: number): string {
             const count = Math.floor(rounded / unit),
                 rest = Math.floor((rounded % unit) / nextUnit);
             return (
-                count +
-                " " +
-                suffix +
-                (suffix === "day" && count !== 1 ? "s" : "") +
-                (rest ? " " + rest + " " + nextSuffix : "")
+                part(count, suffix) +
+                (rest ? " " + part(rest, nextSuffix) : "")
             );
         }
     }
-    return rounded + " sec";
+    return part(rounded, "sec");
 }
 export function samplesInWindow<T extends { at: number }>(
     samples: T[],
@@ -512,18 +529,18 @@ export function customHistoryBounds(
             !Number.isFinite(value) ||
             new Date(value * 1000).toISOString().slice(0, 16) !== text
         )
-            throw new Error("Choose valid start and end dates in UTC.");
+            throw new Error(t("Choose valid start and end dates in UTC."));
         return value;
     };
     const start = parse(startText),
         end = parse(endText);
-    if (end <= start) throw new Error("End must be after start.");
+    if (end <= start) throw new Error(t("End must be after start."));
     if (end - start > 31 * 86400)
-        throw new Error("Choose a range of at most 31 days.");
-    if (end > now + 60) throw new Error("End cannot be in the future.");
+        throw new Error(t("Choose a range of at most 31 days."));
+    if (end > now + 60) throw new Error(t("End cannot be in the future."));
     if (start < now - 31 * 86400)
         throw new Error(
-            "Recorded history is retained for 31 days. Choose a more recent start.",
+            t("Recorded history is retained for 31 days. Choose a more recent start."),
         );
     return { start, end };
 }
@@ -566,7 +583,7 @@ export function UsageMeter({
     total,
     detail,
     percent = false,
-    unavailableLabel = "Unavailable",
+    unavailableLabel = t("Unavailable"),
 }: {
     label: string;
     used: number;
@@ -575,6 +592,7 @@ export function UsageMeter({
     percent?: boolean;
     unavailableLabel?: string;
 }) {
+    useLanguage();
     const valid = Number.isFinite(used) && Number.isFinite(total) && total > 0;
     const bounded = valid ? Math.min(total, Math.max(0, used)) : 0;
     return (
@@ -589,7 +607,7 @@ export function UsageMeter({
                               " / " +
                               formatBytes(total)
                         : total === 0 && used === 0
-                          ? "Disabled"
+                          ? t("Disabled")
                           : unavailableLabel}
                 </strong>
             </div>
@@ -603,10 +621,10 @@ export function UsageMeter({
 
 export function queueWait(seconds: number | null | undefined): string {
     if (seconds === null || seconds === undefined || !Number.isFinite(seconds))
-        return "Estimating…";
-    if (seconds < 1) return "Less than 1s";
-    if (seconds < 60) return "About " + Math.ceil(seconds) + "s";
-    return "About " + Math.ceil(seconds / 60) + "m";
+        return t("Estimating…");
+    if (seconds < 1) return t("Less than 1s");
+    if (seconds < 60) return t("About ") + Math.ceil(seconds) + "s";
+    return t("About ") + Math.ceil(seconds / 60) + "m";
 }
 export function httpRates(history: TrafficSample[]): LoadSample[] {
     const rates: LoadSample[] = [];
@@ -656,6 +674,7 @@ export default function PerformancePanel({
 }: {
     onNotice?: (message: string, error?: boolean) => void;
 } = {}) {
+    useLanguage();
     const [snapshot, setSnapshot] = useState<PerformanceSnapshot | null>(null);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
@@ -766,7 +785,7 @@ export default function PerformancePanel({
             } finally {
                 manualLoading.current = false;
             }
-        }, "Performance refreshed.");
+        }, t("Performance refreshed."));
     useEffect(() => {
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
@@ -862,7 +881,7 @@ export default function PerformancePanel({
                   ),
               );
     const networkRate = (value: number | null | undefined) =>
-        typeof value === "number" ? formatBytes(value) + "/s" : "Measuring…";
+        typeof value === "number" ? formatBytes(value) + "/s" : t("Measuring…");
     return (
         <Tabs
             className="performance-page page-body"
@@ -883,17 +902,17 @@ export default function PerformancePanel({
             >
                 <Tabs.List
                     className="performance-view-tabs"
-                    aria-label="Performance views"
+                    aria-label={t("Performance views")}
                 >
-                    <Tabs.Tab value="overview">Overview</Tabs.Tab>
-                    <Tabs.Tab value="telegram">Accounts</Tabs.Tab>
-                    <Tabs.Tab value="server">Resources</Tabs.Tab>
+                    <Tabs.Tab value="overview">{t("Overview")}</Tabs.Tab>
+                    <Tabs.Tab value="telegram">{t("Accounts")}</Tabs.Tab>
+                    <Tabs.Tab value="server">{t("Resources")}</Tabs.Tab>
                 </Tabs.List>
                 <div className="performance-history-controls">
                     <label hidden={view === "telegram"}>
                         Time range
                         <select
-                            aria-label="Time range"
+                            aria-label={t("Time range")}
                             disabled={refreshing}
                             value={range}
                             onChange={(event) => {
@@ -912,12 +931,12 @@ export default function PerformancePanel({
                                 }
                             }}
                         >
-                            <option value="live">Live (5 min)</option>
-                            <option value="hour">Last hour</option>
-                            <option value="day">Last 24 hours</option>
-                            <option value="week">Last 7 days</option>
-                            <option value="month">Last month (30 days)</option>
-                            <option value="custom">Custom range</option>
+                            <option value="live">{t("Live (5 min)")}</option>
+                            <option value="hour">{t("Last hour")}</option>
+                            <option value="day">{t("Last 24 hours")}</option>
+                            <option value="week">{t("Last 7 days")}</option>
+                            <option value="month">{t("Last month (30 days)")}</option>
+                            <option value="custom">{t("Custom range")}</option>
                         </select>
                     </label>
                     <button
@@ -925,10 +944,10 @@ export default function PerformancePanel({
                         disabled={refreshing}
                         aria-busy={refreshing}
                         onClick={refreshPerformance}
-                        aria-label="Refresh Performance"
+                        aria-label={t("Refresh Performance")}
                     >
                         {refreshing ? <Spinner /> : <RefreshCw size={16} />}
-                        <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
+                        <span>{refreshing ? t("Refreshing…") : t("Refresh")}</span>
                     </button>
                 </div>
             </div>
@@ -975,7 +994,7 @@ export default function PerformancePanel({
                         type="submit"
                         disabled={refreshing}
                     >
-                        Apply Range
+                        {t("Apply Range")}
                     </button>
                     <p className="settings-help">
                         Enter UTC times. Chart timestamps use {getTimezone()}.
@@ -995,7 +1014,7 @@ export default function PerformancePanel({
                 <p className="performance-history-status" role="status">
                     <Spinner /> Loading selected history…
                     {recorded && loadedRange !== rangeKey
-                        ? " Previous range remains visible until it is ready."
+                        ? t(" Previous range remains visible until it is ready.")
                         : ""}
                 </p>
             )}
@@ -1004,7 +1023,7 @@ export default function PerformancePanel({
                     <ErrorNotice
                         message={
                             (historical && recorded
-                                ? "Showing previously loaded history. "
+                                ? t("Showing previously loaded history. ")
                                 : "") + historyError
                         }
                     />
@@ -1016,7 +1035,7 @@ export default function PerformancePanel({
                         onClick={refreshPerformance}
                     >
                         {refreshing && <Spinner />}
-                        {refreshing ? "Refreshing…" : "Retry History"}
+                        {refreshing ? t("Refreshing…") : t("Retry History")}
                     </button>
                 </div>
             )}
@@ -1034,13 +1053,13 @@ export default function PerformancePanel({
                     >
                         {historical
                             ? recorded && loadedRange === rangeKey
-                                ? `Recorded interval averages (${historyDuration(recorded.bucket_seconds)} per point). Current values marked Now stay live. ${recorded.samples.some((sample) => sample.cpu_percent !== null || sample.memory_bytes !== null || sample.received_bytes_per_second !== null || sample.sent_bytes_per_second !== null) ? `Available history begins ${formatTimestamp(recorded.earliest_at)}.` : "No readings were recorded for this range."}`
+                                ? `${t("Recorded interval averages (")}${historyDuration(recorded.bucket_seconds)}${t(" per point). Current values marked Now stay live. ")}${recorded.samples.some((sample) => sample.cpu_percent !== null || sample.memory_bytes !== null || sample.received_bytes_per_second !== null || sample.sent_bytes_per_second !== null) ? `${t("Available history begins ")}${formatTimestamp(recorded.earliest_at)}.` : t("No readings were recorded for this range.")}`
                                 : range === "custom" && !customBounds
-                                  ? "Choose dates and apply a range to inspect recorded history."
-                                  : "Selected range has not loaded yet."
+                                  ? t("Choose dates and apply a range to inspect recorded history.")
+                                  : t("Selected range has not loaded yet.")
                             : resourceHistory.length > 1
-                              ? `Showing ${historyDuration(resourceHistory.at(-1)!.at - resourceHistory[0].at)} of collected live history; up to 5 min selected.`
-                              : "Collecting live history; earlier readings are not available yet."}
+                              ? `${t("Showing ")}${historyDuration(resourceHistory.at(-1)!.at - resourceHistory[0].at)}${t(" of ")}${t("collected live history; up to 5 min selected.")}`
+                              : t("Collecting live history; earlier readings are not available yet.")}
                     </p>
                     <Tabs.Panel
                         value="overview"
@@ -1052,16 +1071,16 @@ export default function PerformancePanel({
                             bucketSeconds={
                                 historical ? recorded?.bucket_seconds || 60 : 3
                             }
-                            title="Network traffic"
+                            title={t("Network traffic")}
                             samples={resourceHistory}
                             series={[
                                 {
                                     key: "received_bytes_per_second",
-                                    label: "Download to server",
+                                    label: t("Download to server"),
                                 },
                                 {
                                     key: "sent_bytes_per_second",
-                                    label: "Upload from server",
+                                    label: t("Upload from server"),
                                     secondary: true,
                                 },
                             ]}
@@ -1069,15 +1088,15 @@ export default function PerformancePanel({
                             format={(value) => formatBytes(value) + "/s"}
                             scope="network_interface"
                             current={
-                                "Download " +
+                                t("Download ") +
                                 networkRate(
                                     network?.received_bytes_per_second,
                                 ) +
-                                " · Upload " +
+                                t(" · Upload ") +
                                 networkRate(network?.sent_bytes_per_second)
                             }
                             note={
-                                "Includes Telegram, URL downloads, device uploads and viewer downloads" +
+                                t("Includes Telegram, URL downloads, device uploads and viewer downloads") +
                                 (network?.interface
                                     ? " on " + network.interface
                                     : "") +
@@ -1091,7 +1110,7 @@ export default function PerformancePanel({
                             >
                                 <div className="performance-section-title">
                                     <h3 id="http-traffic-heading">
-                                        Live file transfers
+                                        {t("Live file transfers")}
                                     </h3>
                                     <span className="performance-chart-now">
                                         Now
@@ -1099,39 +1118,37 @@ export default function PerformancePanel({
                                 </div>
                                 <dl className="performance-facts">
                                     <div>
-                                        <dt>Downloads to viewers</dt>
+                                        <dt>{t("Downloads to viewers")}</dt>
                                         <dd>
                                             {typeof sendRate === "number"
                                                 ? formatBytes(sendRate) + "/s"
-                                                : "Measuring…"}
+                                                : t("Measuring…")}
                                         </dd>
                                     </div>
                                     <div>
-                                        <dt>Uploads from devices</dt>
+                                        <dt>{t("Uploads from devices")}</dt>
                                         <dd>
                                             {typeof receiveRate === "number"
                                                 ? formatBytes(receiveRate) +
                                                   "/s"
-                                                : "Measuring…"}
+                                                : t("Measuring…")}
                                         </dd>
                                     </div>
                                     <div>
-                                        <dt>Active requests</dt>
+                                        <dt>{t("Active requests")}</dt>
                                         <dd>
                                             {traffic.active.toLocaleString()}
                                         </dd>
                                     </div>
                                     <div>
-                                        <dt>Failed requests this session</dt>
+                                        <dt>{t("Failed requests this session")}</dt>
                                         <dd>
                                             {traffic.errors.toLocaleString()}
                                         </dd>
                                     </div>
                                 </dl>
                                 <p className="settings-help">
-                                    TGDrive file endpoints, including cached
-                                    downloads. These live readings are
-                                    independent of the chart time range.
+                                    {t("TGDrive file endpoints, including cached downloads. These live readings are independent of the chart time range.")}
                                 </p>
                             </section>
                         )}
@@ -1140,43 +1157,42 @@ export default function PerformancePanel({
                                 className="performance-all-time"
                                 aria-labelledby="all-time-heading"
                             >
-                                <h3 id="all-time-heading">All-time totals</h3>
+                                <h3 id="all-time-heading">{t("All-time totals")}</h3>
                                 <p className="settings-help">
                                     {recorded.tracked_since
-                                        ? `Since ${formatTimestamp(recorded.tracked_since)}.`
-                                        : "Tracking has just started."}{" "}
-                                    Totals survive restart and are independent
-                                    of the time range.
+                                        ? `${t("Since ")}${formatTimestamp(recorded.tracked_since)}.`
+                                        : t("Tracking has just started.")}{" "}
+                                    {t("Totals survive restart and are independent of the time range.")}
                                 </p>
                                 <table className="performance-totals-table">
                                     <thead>
                                         <tr>
-                                            <th scope="col">Traffic source</th>
+                                            <th scope="col">{t("Traffic source")}</th>
                                             <th scope="col">
-                                                Received by server
+                                                {t("Received by server")}
                                             </th>
-                                            <th scope="col">Sent by server</th>
+                                            <th scope="col">{t("Sent by server")}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {(
                                             [
                                                 [
-                                                    "Server network",
+                                                    t("Server network"),
                                                     recorded.totals
                                                         .network_received_bytes,
                                                     recorded.totals
                                                         .network_sent_bytes,
                                                 ],
                                                 [
-                                                    "TGDrive files",
+                                                    t("TGDrive files"),
                                                     recorded.totals
                                                         .http_upload_bytes,
                                                     recorded.totals
                                                         .http_download_bytes,
                                                 ],
                                                 [
-                                                    "Telegram",
+                                                    t("Telegram"),
                                                     recorded.totals
                                                         .telegram_download_bytes,
                                                     recorded.totals
@@ -1190,22 +1206,19 @@ export default function PerformancePanel({
                                                     {typeof received ===
                                                     "number"
                                                         ? formatBytes(received)
-                                                        : "Not available"}
+                                                        : t("Not available")}
                                                 </td>
                                                 <td>
                                                     {typeof sent === "number"
                                                         ? formatBytes(sent)
-                                                        : "Not available"}
+                                                        : t("Not available")}
                                                 </td>
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                                 <p className="settings-help">
-                                    Network includes Telegram, URL imports and
-                                    device traffic. The rows overlap; do not add
-                                    them together. Usage before tracking began
-                                    is not included.
+                                    {t("Network includes Telegram, URL imports and device traffic. The rows overlap; do not add them together. Usage before tracking began is not included.")}
                                 </p>
                             </section>
                         )}
@@ -1220,11 +1233,11 @@ export default function PerformancePanel({
                         >
                             <div className="performance-account-heading">
                                 <h3 id="account-load-heading">
-                                    Account capacity
+                                    {t("Account capacity")}
                                 </h3>
                                 <section
                                     className="performance-overview-status"
-                                    aria-label="Live Telegram activity"
+                                    aria-label={t("Live Telegram activity")}
                                 >
                                     <span>
                                         <strong>{uploads}</strong> uploading
@@ -1240,24 +1253,24 @@ export default function PerformancePanel({
                                 </section>
                             </div>
                             <p className="settings-help">
-                                Live account activity and current limits.
+                                {t("Live account activity and current limits.")}
                             </p>
                             {telegram.accounts.length ? (
                                 <div
                                     className="performance-table-wrap"
                                     tabIndex={0}
                                     role="region"
-                                    aria-label="Account capacity; scroll horizontally for more columns"
+                                    aria-label={t("Account capacity; scroll horizontally for more columns")}
                                 >
                                     <table className="performance-table">
                                         <thead>
                                             <tr>
-                                                <th>Account</th>
-                                                <th>Media operations</th>
-                                                <th>Origin bytes</th>
-                                                <th>Part requests</th>
-                                                <th>Pacing</th>
-                                                <th>Provider waits</th>
+                                                <th>{t("Account")}</th>
+                                                <th>{t("Media operations")}</th>
+                                                <th>{t("Origin bytes")}</th>
+                                                <th>{t("Part requests")}</th>
+                                                <th>{t("Pacing")}</th>
+                                                <th>{t("Provider waits")}</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1269,8 +1282,8 @@ export default function PerformancePanel({
                                                             <small>
                                                                 {account.kind ===
                                                                 "user"
-                                                                    ? "Premium account"
-                                                                    : "Storage bot"}
+                                                                    ? t("Premium account")
+                                                                    : t("Storage bot")}
                                                             </small>
                                                         </th>
                                                         <td>
@@ -1307,27 +1320,23 @@ export default function PerformancePanel({
                                                                     </small>
                                                                 </>
                                                             ) : (
-                                                                "Unavailable"
+                                                                t("Unavailable")
                                                             )}
                                                         </td>
                                                         <td>
                                                             {account.requests
-                                                                ? account
-                                                                      .requests
-                                                                      .active +
-                                                                  " active / " +
-                                                                  account
-                                                                      .requests
-                                                                      .effective_limit +
-                                                                  " limit"
-                                                                : "Unavailable"}
+                                                                ? t("{active} active / {limit} limit", {
+                                                                      active: account.requests.active,
+                                                                      limit: account.requests.effective_limit,
+                                                                  })
+                                                                : t("Unavailable")}
                                                             <small>
                                                                 {account.requests
                                                                     ? account
                                                                           .requests
                                                                           .queued +
-                                                                      " requests waiting"
-                                                                    : "No request sample"}
+                                                                      t(" requests waiting")
+                                                                    : t("No request sample")}
                                                             </small>
                                                         </td>
                                                         <td>
@@ -1339,7 +1348,7 @@ export default function PerformancePanel({
                                                                 : "—"}
                                                             <small>
                                                                 {account.requests
-                                                                    ? "Configured ceiling " +
+                                                                    ? t("Configured ceiling ") +
                                                                       account
                                                                           .requests
                                                                           .configured_parts_per_second
@@ -1362,13 +1371,13 @@ export default function PerformancePanel({
                                                                               0,
                                                                       ),
                                                                   )
-                                                                : "Ready"}
+                                                                : t("Ready")}
                                                             <small>
                                                                 {account.requests
                                                                     ? account
                                                                           .requests
                                                                           .floods +
-                                                                      " waits observed"
+                                                                      t(" waits observed")
                                                                     : ""}
                                                             </small>
                                                         </td>
@@ -1380,8 +1389,7 @@ export default function PerformancePanel({
                                 </div>
                             ) : (
                                 <p className="performance-empty">
-                                    No account samples are available. Check
-                                    Connections.
+                                    {t("No account samples are available. Check Connections.")}
                                 </p>
                             )}
                         </section>
@@ -1390,28 +1398,26 @@ export default function PerformancePanel({
                             aria-labelledby="media-queue-heading"
                         >
                             <h3 id="media-queue-heading">
-                                Waiting for Telegram
+                                {t("Waiting for Telegram")}
                             </h3>
                             <p className="settings-help">
-                                Demand reads have priority over background
-                                preparation. Estimates change with workload and
-                                provider cooldowns.
+                                {t("Demand reads have priority over background preparation. Estimates change with workload and provider cooldowns.")}
                             </p>
                             {telegram.queue.length ? (
                                 <div
                                     className="performance-table-wrap"
                                     tabIndex={0}
                                     role="region"
-                                    aria-label="Telegram queue; scroll horizontally for more columns"
+                                    aria-label={t("Telegram queue; scroll horizontally for more columns")}
                                 >
                                     <table className="performance-table">
                                         <thead>
                                             <tr>
-                                                <th>Position</th>
-                                                <th>Work</th>
-                                                <th>Priority</th>
-                                                <th>Waiting</th>
-                                                <th>Estimated wait</th>
+                                                <th>{t("Position")}</th>
+                                                <th>{t("Work")}</th>
+                                                <th>{t("Priority")}</th>
+                                                <th>{t("Waiting")}</th>
+                                                <th>{t("Estimated wait")}</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1429,14 +1435,14 @@ export default function PerformancePanel({
                                                         <td>
                                                             {entry.operation ===
                                                             "download"
-                                                                ? "Download"
-                                                                : "Upload"}
+                                                                ? t("Download")
+                                                                : t("Upload")}
                                                         </td>
                                                         <td>
                                                             {entry.priority ===
                                                             "preload"
-                                                                ? "Background"
-                                                                : "Demand"}
+                                                                ? t("Background")
+                                                                : t("Demand")}
                                                         </td>
                                                         <td>
                                                             {Math.floor(
@@ -1457,7 +1463,7 @@ export default function PerformancePanel({
                                 </div>
                             ) : (
                                 <p className="performance-empty">
-                                    No origin operations are waiting.
+                                    {t("No origin operations are waiting.")}
                                 </p>
                             )}
                         </section>
@@ -1466,7 +1472,7 @@ export default function PerformancePanel({
                             aria-labelledby="recent-load-heading"
                         >
                             <h3 id="recent-load-heading">
-                                Recent Telegram load
+                                {t("Recent Telegram load")}
                             </h3>
                             {history.length >= 2 && hasTelegramActivity ? (
                                 <>
@@ -1478,16 +1484,16 @@ export default function PerformancePanel({
                                         of sampled activity
                                     </p>
                                     <div className="performance-plot-legend">
-                                        <span>Active operations</span>
-                                        <span>Queued operations</span>
+                                        <span>{t("Active operations")}</span>
+                                        <span>{t("Queued operations")}</span>
                                     </div>
                                     <svg
                                         className="performance-load-plot"
                                         role="img"
                                         aria-label={
-                                            "Recent Telegram load, peak " +
+                                            t("Recent Telegram load, peak ") +
                                             ceiling +
-                                            " concurrent operations"
+                                            t(" concurrent operations")
                                         }
                                         viewBox="0 0 600 130"
                                         preserveAspectRatio="none"
@@ -1514,17 +1520,16 @@ export default function PerformancePanel({
                                         />
                                     </svg>
                                     <p className="settings-help">
-                                        Recent observations from this running
-                                        process.{" "}
+                                        {t("Recent observations from this running process.")}{" "}
                                         {snapshot.history_scope ||
-                                            "Restart resets this operational history."}
+                                            t("Restart resets this operational history.")}
                                     </p>
                                 </>
                             ) : (
                                 <p className="performance-empty">
                                     {history.length < 2
-                                        ? "Collecting recent activity. Transfer counts are available above."
-                                        : "Telegram accounts are idle. Cached files can still be served directly."}
+                                        ? t("Collecting recent activity. Transfer counts are available above.")
+                                        : t("Telegram accounts are idle. Cached files can still be served directly.")}
                                 </p>
                             )}
                         </section>
@@ -1541,12 +1546,12 @@ export default function PerformancePanel({
                                 }
                                 title={
                                     cpu?.scope === "host"
-                                        ? "Host CPU"
-                                        : "Container CPU"
+                                        ? t("Host CPU")
+                                        : t("Container CPU")
                                 }
                                 samples={resourceHistory}
                                 series={[
-                                    { key: "cpu_percent", label: "Usage" },
+                                    { key: "cpu_percent", label: t("Usage") },
                                 ]}
                                 maximum={100}
                                 format={(value) => value.toFixed(1) + "%"}
@@ -1554,14 +1559,14 @@ export default function PerformancePanel({
                                 current={
                                     typeof cpu?.percent === "number"
                                         ? cpu.percent.toFixed(1) + "%"
-                                        : "Measuring…"
+                                        : t("Measuring…")
                                 }
                                 note={
                                     cpu?.capacity_cores
-                                        ? "100% uses the available " +
+                                        ? t("100% uses the available ") +
                                           cpu.capacity_cores.toLocaleString() +
-                                          " CPU cores."
-                                        : "Measured CPU utilization; missing readings remain gaps."
+                                          t(" CPU cores.")
+                                        : t("Measured CPU utilization; missing readings remain gaps.")
                                 }
                             />
                             <MetricChart
@@ -1572,10 +1577,10 @@ export default function PerformancePanel({
                                         ? recorded?.bucket_seconds || 60
                                         : 3
                                 }
-                                title="Container RAM"
+                                title={t("Container RAM")}
                                 samples={resourceHistory}
                                 series={[
-                                    { key: "memory_bytes", label: "In use" },
+                                    { key: "memory_bytes", label: t("In use") },
                                 ]}
                                 maximum={memoryCeiling}
                                 format={formatBytes}
@@ -1584,15 +1589,15 @@ export default function PerformancePanel({
                                         ? formatBytes(memoryUsed) +
                                           (memoryLimit
                                               ? " / " + formatBytes(memoryLimit)
-                                              : " in use")
-                                        : "Unavailable"
+                                              : t(" in use"))
+                                        : t("Unavailable")
                                 }
                                 note={
                                     memoryLimit
-                                        ? "Current container limit: " +
+                                        ? t("Current container limit: ") +
                                           formatBytes(memoryLimit) +
-                                          ". Includes all processes in this container."
-                                        : "No container memory limit. The graph scales to observed usage, not total capacity."
+                                          t(". Includes all processes in this container.")
+                                        : t("No container memory limit. The graph scales to observed usage, not total capacity.")
                                 }
                             />
                         </div>
@@ -1610,17 +1615,17 @@ export default function PerformancePanel({
                             </div>
                             <div className="performance-resource-summary">
                                 <UsageMeter
-                                    label="Cache filesystem"
+                                    label={t("Cache filesystem")}
                                     used={snapshot.server.disk.used_bytes}
                                     total={snapshot.server.disk.total_bytes}
                                     detail={
                                         formatBytes(
                                             snapshot.server.disk.free_bytes,
-                                        ) + " free on the cache volume"
+                                        ) + t(" free on the cache volume")
                                     }
                                 />
                                 <UsageMeter
-                                    label="RAM cache"
+                                    label={t("RAM cache")}
                                     used={snapshot.cache.memory.bytes}
                                     total={
                                         snapshot.cache.memory
@@ -1629,21 +1634,21 @@ export default function PerformancePanel({
                                     detail={
                                         snapshot.cache.memory
                                             .effective_max_bytes === 0
-                                            ? "Disabled"
-                                            : "Retained media; part of container memory"
+                                            ? t("Disabled")
+                                            : t("Retained media; part of container memory")
                                     }
                                 />
                                 <UsageMeter
-                                    label="Disk cache"
+                                    label={t("Disk cache")}
                                     used={snapshot.cache.disk.bytes}
                                     total={snapshot.cache.disk.max_bytes}
                                     detail={
                                         !snapshot.cache.disk.available
-                                            ? "Unavailable"
+                                            ? t("Unavailable")
                                             : snapshot.cache.disk.max_bytes ===
                                                 0
-                                              ? "Disabled"
-                                              : "Disposable copies; originals stay in Telegram"
+                                              ? t("Disabled")
+                                              : t("Disposable copies; originals stay in Telegram")
                                     }
                                 />
                             </div>
@@ -1652,7 +1657,7 @@ export default function PerformancePanel({
                                     className="inline-link"
                                     href="/?view=preloads"
                                 >
-                                    View cached files
+                                    {t("View cached files")}
                                 </a>
                                 <span>
                                     {
@@ -1669,10 +1674,10 @@ export default function PerformancePanel({
                                     partial
                                 </span>
                             </p>
-                            <h3>Memory details</h3>
+                            <h3>{t("Memory details")}</h3>
                             <dl className="performance-facts performance-memory-details">
                                 <div>
-                                    <dt>TGDrive process</dt>
+                                    <dt>{t("TGDrive process")}</dt>
                                     <dd>
                                         {typeof snapshot.server
                                             .process_rss_bytes === "number"
@@ -1680,7 +1685,7 @@ export default function PerformancePanel({
                                                   snapshot.server
                                                       .process_rss_bytes,
                                               )
-                                            : "Unavailable"}
+                                            : t("Unavailable")}
                                     </dd>
                                     <small>
                                         Part of container RAM · peak{" "}
@@ -1691,25 +1696,25 @@ export default function PerformancePanel({
                                     </small>
                                 </div>
                                 <div>
-                                    <dt>Host memory available</dt>
+                                    <dt>{t("Host memory available")}</dt>
                                     <dd>
                                         {typeof memory?.MemAvailable ===
                                         "number"
                                             ? formatBytes(memory.MemAvailable)
-                                            : "Unavailable"}
+                                            : t("Unavailable")}
                                     </dd>
                                     <small>
                                         {typeof memory?.MemTotal === "number"
-                                            ? "Host total " +
+                                            ? t("Host total ") +
                                               formatBytes(memory.MemTotal)
-                                            : "Host memory is unavailable"}
+                                            : t("Host memory is unavailable")}
                                     </small>
                                 </div>
                                 <StreamMemoryFact
                                     scratch={snapshot.cache.scratch}
                                 />
                                 <div>
-                                    <dt>RAM cache lookups</dt>
+                                    <dt>{t("RAM cache lookups")}</dt>
                                     <dd>
                                         {snapshot.cache.memory.hits.toLocaleString()}{" "}
                                         hits ·{" "}
@@ -1736,17 +1741,17 @@ export default function PerformancePanel({
                                 </a>
                             </p>
                             <details className="performance-detail-note">
-                                <summary>Resource measurement details</summary>
+                                <summary>{t("Resource measurement details")}</summary>
                                 <p className="settings-help">
                                     {network?.scope ||
-                                        "Network interface scope unavailable."}{" "}
+                                        t("Network interface scope unavailable.")}{" "}
                                     {snapshot.server.load_average.length
-                                        ? "Host load averages (1 / 5 / 15 minutes): " +
+                                        ? t("Host load averages (1 / 5 / 15 minutes): ") +
                                           snapshot.server.load_average
                                               .map((value) => value.toFixed(2))
                                               .join(" / ") +
-                                          ". These are not CPU percentages."
-                                        : "Host load averages unavailable."}
+                                          t(". These are not CPU percentages.")
+                                        : t("Host load averages unavailable.")}
                                 </p>
                             </details>
                         </section>

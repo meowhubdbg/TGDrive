@@ -11,6 +11,7 @@ import {
 } from "../../shared/types";
 import Preview from "../previews/Preview";
 import "./EmbedView.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export async function loadEmbeddedShare(
     path: string,
@@ -19,7 +20,7 @@ export async function loadEmbeddedShare(
 ) {
     if (!path || !auth)
         throw new Error(
-            "This embed link is incomplete. Ask the owner for a new link.",
+            t("This embed link is incomplete. Ask the owner for a new link."),
         );
     if (path.startsWith("/share_")) {
         const result = await api.directory(path, auth, signal);
@@ -34,6 +35,7 @@ export async function loadEmbeddedShare(
 }
 
 export default function EmbedView() {
+    useLanguage();
     const [params] = useState(() => new URLSearchParams(window.location.search));
     const auth = params.get("auth") || "";
     const root = params.get("path") || "";
@@ -68,7 +70,7 @@ export default function EmbedView() {
                         ),
                     );
                     document.title =
-                        (data.name || "Shared Folder") + " · TGDrive";
+                        (data.name || t("Shared Folder")) + " · TGDrive";
                 }
             })
             .catch((cause) => {
@@ -88,7 +90,7 @@ export default function EmbedView() {
         <main className="embed-view" id="main-content" tabIndex={-1}>
             {folder && (
                 <header className="embed-header">
-                    <nav aria-label="Shared folder path">
+                    <nav aria-label={t("Shared folder path")}>
                         <ol>
                             {trail.map((crumb, index) => (
                                 <li key={crumb.path}>
@@ -110,7 +112,7 @@ export default function EmbedView() {
                                             setTrail(trail.slice(0, index + 1))
                                         }
                                     >
-                                        {crumb.name}
+                                        {t(crumb.name)}
                                     </button>
                                 </li>
                             ))}
@@ -119,8 +121,8 @@ export default function EmbedView() {
                     <button
                         type="button"
                         className="icon-button"
-                        aria-label="Refresh shared folder"
-                        title="Refresh shared folder"
+                        aria-label={t("Refresh shared folder")}
+                        title={t("Refresh shared folder")}
                         disabled={loading}
                         onClick={() => setAttempt(attempt + 1)}
                     >
@@ -134,7 +136,7 @@ export default function EmbedView() {
                 </p>
             ) : error ? (
                 <div className="embed-message">
-                    <h1>Embed unavailable</h1>
+                    <h1>{t("Embed unavailable")}</h1>
                     <ErrorNotice message={error} />
                     <p>
                         The link may have expired, been revoked, or the item
@@ -148,9 +150,9 @@ export default function EmbedView() {
                     </button>
                 </div>
             ) : folder && !items.length ? (
-                <p className="embed-message">This folder is empty.</p>
+                <p className="embed-message">{t("This folder is empty.")}</p>
             ) : folder ? (
-                <ul className="embed-items" aria-label="Shared folder contents">
+                <ul className="embed-items" aria-label={t("Shared folder contents")}>
                     {items.map((item) => (
                         <li key={item.id} data-item-id={item.id}>
                             <button
@@ -175,7 +177,7 @@ export default function EmbedView() {
                                 <span>{item.name}</span>
                                 <span className="embed-item-size">
                                     {item.type === "folder"
-                                        ? "Folder"
+                                        ? t("Folder")
                                         : formatBytes(item.size)}
                                 </span>
                             </button>
@@ -184,8 +186,8 @@ export default function EmbedView() {
                                     className="icon-button"
                                     href={fileUrl(itemPath(item), auth, true)}
                                     download={item.name}
-                                    aria-label={"Download " + item.name}
-                                    title={"Download " + item.name}
+                                    aria-label={t("Download ") + item.name}
+                                    title={t("Download ") + item.name}
                                 >
                                     <Download size={18} aria-hidden="true" />
                                 </a>

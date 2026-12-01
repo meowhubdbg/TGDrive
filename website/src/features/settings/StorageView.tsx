@@ -30,6 +30,7 @@ import DatabaseRestore, {
 } from "../backup/DatabaseRestore";
 import { transfers, uploadBackupState } from "../transfers/transfers";
 import "./StorageView.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function StorageView({
     config,
@@ -46,6 +47,7 @@ export default function StorageView({
     onNotice?: RefreshNotice;
     onRestoreStateChange?: (state: DatabaseRestoreState) => void;
 }) {
+    useLanguage();
     const [status, setStatus] = useState<ServerStatus | null>(null);
     const [usage, setUsage] = useState<ManagementStats | null>(null);
     const [error, setError] = useState("");
@@ -84,7 +86,7 @@ export default function StorageView({
         } else {
             setUsage(null);
             setUsageError(
-                "Usage figures could not be loaded. Check Again to retry.",
+                t("Usage figures could not be loaded. Check Again to retry."),
             );
         }
         setLoading(false);
@@ -102,7 +104,7 @@ export default function StorageView({
             } finally {
                 manualPending.current = false;
             }
-        }, "Storage refreshed.");
+        }, t("Storage refreshed."));
     useEffect(() => {
         mounted.current = true;
         const controller = new AbortController();
@@ -140,18 +142,18 @@ export default function StorageView({
         ? new Date(recovery.last_success_at)
         : null;
     const label = loading
-        ? "Checking storage…"
+        ? t("Checking storage…")
         : protectedDrive
-          ? "Saved to MongoDB"
+          ? t("Saved to MongoDB")
           : recovery?.state === "error"
-            ? "Database Needs Attention"
+            ? t("Database Needs Attention")
             : uploadProtection === "attention"
-              ? "Uploads Need Attention"
+              ? t("Uploads Need Attention")
               : uploadProtection
-                ? "Uploads Still in Progress"
+                ? t("Uploads Still in Progress")
                 : recovery?.state === "pending"
-                  ? "Backing up your latest changes"
-                  : "Backup Status Unavailable";
+                  ? t("Backing up your latest changes")
+                  : t("Backup Status Unavailable");
     const backUp = async () => {
         if (demoMode || restoringDatabase) return;
         setBackingUp(true);
@@ -201,7 +203,7 @@ export default function StorageView({
                         )}
                     </div>
                     <div>
-                        <h2 id="drive-backup-heading">Cloud Database</h2>
+                        <h2 id="drive-backup-heading">{t("Cloud Database")}</h2>
                         <p
                             className={
                                 "drive-backup-state " +
@@ -232,7 +234,7 @@ export default function StorageView({
                         onClick={() => void backUp()}
                     >
                         {backingUp ? <Spinner /> : <RefreshCw size={16} />}
-                        {backingUp ? "Backing up…" : "Back Up Now"}
+                        {backingUp ? t("Backing up…") : t("Back Up Now")}
                     </button>
                 </div>
                 <p className="backup-confirmation-date">
@@ -240,13 +242,12 @@ export default function StorageView({
                     <strong>
                         {lastBackup && !Number.isNaN(lastBackup.getTime())
                             ? formatTimestamp(recovery?.last_success_at)
-                            : "Scheduled Automatically"}
+                            : t("Scheduled Automatically")}
                     </strong>
                 </p>
                 <p className="backup-safety-note">
                     Your catalog is saved in MongoDB; files stay in Telegram.
-                    Encrypted recovery files are created in the background.
-                    Unfinished uploads still need their local files.
+                    {t("Encrypted recovery files are created in the background. Unfinished uploads still need their local files.")}
                 </p>
                 <ErrorNotice
                     message={
@@ -276,15 +277,14 @@ export default function StorageView({
             >
                 <div className="settings-section-title">
                     <div>
-                        <h2 id="drive-usage-heading">Files in This Drive</h2>
+                        <h2 id="drive-usage-heading">{t("Files in This Drive")}</h2>
                         <p>
-                            Your cataloged files and folders. Telegram does not
-                            provide a storage quota here.
+                            {t("Your cataloged files and folders. Telegram does not provide a storage quota here.")}
                         </p>
                     </div>
                     <button
                         className="text-button"
-                        aria-label="Check Again"
+                        aria-label={t("Check Again")}
                         disabled={
                             loading ||
                             backingUp ||
@@ -300,15 +300,15 @@ export default function StorageView({
                             <RefreshCw size={16} />
                         )}
                         {refreshAction.refreshing
-                            ? "Refreshing…"
-                            : "Check Again"}
+                            ? t("Refreshing…")
+                            : t("Check Again")}
                     </button>
                 </div>
                 <ErrorNotice message={usageError} />
                 {usage ? (
                     <dl className="storage-catalog">
                         <div>
-                            <dt>Files</dt>
+                            <dt>{t("Files")}</dt>
                             <dd>
                                 {usage.files.toLocaleString()}
                                 <span>
@@ -317,14 +317,14 @@ export default function StorageView({
                             </dd>
                         </div>
                         <div>
-                            <dt>Folders</dt>
+                            <dt>{t("Folders")}</dt>
                             <dd>
                                 {usage.folders.toLocaleString()}
-                                <span>Across your drive</span>
+                                <span>{t("Across your drive")}</span>
                             </dd>
                         </div>
                         <div>
-                            <dt>In Trash</dt>
+                            <dt>{t("In Trash")}</dt>
                             <dd>
                                 <button
                                     className="storage-count-link"
@@ -338,7 +338,7 @@ export default function StorageView({
                                         className="inline-link"
                                         onClick={onTrash}
                                     >
-                                        Open Trash
+                                        {t("Open Trash")}
                                     </button>
                                 </span>
                             </dd>
@@ -356,10 +356,9 @@ export default function StorageView({
                 className="settings-section"
                 aria-labelledby="staging-heading"
             >
-                <h2 id="staging-heading">Temporary Storage</h2>
+                <h2 id="staging-heading">{t("Temporary Storage")}</h2>
                 <p>
-                    Reserved space for browser uploads before Telegram confirms
-                    them.
+                    {t("Reserved space for browser uploads before Telegram confirms them.")}
                 </p>
                 {usage && (
                     <div className="staging-usage">
@@ -376,14 +375,14 @@ export default function StorageView({
                             className="staging-meter"
                             value={usage.staging_reserved_bytes}
                             max={Math.max(1, usage.staging_budget_bytes)}
-                            aria-label="Reserved Upload Staging"
+                            aria-label={t("Reserved Upload Staging")}
                         />
                         <div className="storage-secondary-facts">
                             <span>
                                 {usage.free_disk_bytes == null
-                                    ? "Free Disk Unavailable"
+                                    ? t("Free Disk Unavailable")
                                     : formatBytes(usage.free_disk_bytes) +
-                                      " free on the staging disk"}
+                                      t(" free on the staging disk")}
                             </span>
                             <span>
                                 File limit:{" "}
@@ -404,7 +403,7 @@ export default function StorageView({
                 >
                     <div>
                         <h2 id="storage-transfers-heading">
-                            Current Transfers
+                            {t("Current Transfers")}
                         </h2>
                         <p>
                             {usage.active_jobs} active · {usage.queued_jobs}{" "}
@@ -412,13 +411,13 @@ export default function StorageView({
                         </p>
                     </div>
                     <button className="secondary-button" onClick={onTransfers}>
-                        Open Transfers
+                        {t("Open Transfers")}
                     </button>
                 </section>
             )}
             <details className="drive-recovery-help">
                 <summary>
-                    Reopen an existing drive or restore an older archive
+                    {t("Reopen an existing drive or restore an older archive")}
                 </summary>
                 <p>
                     Use the same MongoDB connection to reopen this drive on a

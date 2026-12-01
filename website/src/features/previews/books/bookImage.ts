@@ -1,4 +1,5 @@
 import { readBoundedResponse } from "../previewIO";
+import { t } from "../../../shared/i18n";
 
 export const MAX_BOOK_IMAGE = 64 * 1024 * 1024;
 const rasterTypes = new Set([
@@ -59,7 +60,7 @@ export async function loadBookImage(
             });
             if (!response.ok) {
                 let message =
-                    "The page could not be loaded (" + response.status + ").";
+                    t("The page could not be loaded (") + response.status + ").";
                 try {
                     const data = JSON.parse(
                         new TextDecoder().decode(
@@ -96,12 +97,12 @@ export async function loadBookImage(
             if (!rasterTypes.has(mime) || total > MAX_BOOK_IMAGE) {
                 await response.body?.cancel();
                 throw new ImageResponseError(
-                    "This page exceeds the 64 MiB image limit or is not a supported raster image.",
+                    t("This page exceeds the 64 MiB image limit or is not a supported raster image."),
                     false,
                 );
             }
             const reader = response.body?.getReader();
-            if (!reader) throw new TypeError("The page response was empty.");
+            if (!reader) throw new TypeError(t("The page response was empty."));
             const chunks: BlobPart[] = [];
             let complete = false;
             let updated = 0;
@@ -121,7 +122,7 @@ export async function loadBookImage(
                     received += value.byteLength;
                     if (received > MAX_BOOK_IMAGE)
                         throw new ImageResponseError(
-                            "This page exceeds the 64 MiB image limit.",
+                            t("This page exceeds the 64 MiB image limit."),
                             false,
                         );
                     chunks.push(value as Uint8Array<ArrayBuffer>);
@@ -131,7 +132,7 @@ export async function loadBookImage(
                     }
                 }
                 if (total && received !== total)
-                    throw new TypeError("The page download was interrupted.");
+                    throw new TypeError(t("The page download was interrupted."));
                 progress({ received, total, attempt, retrying: false });
                 return new Blob(chunks, { type: mime });
             } finally {

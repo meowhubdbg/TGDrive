@@ -10,6 +10,7 @@ import {
     type FolderTreeRequest,
 } from "../../shared/types";
 import "./FolderUpload.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export const MAX_FOLDER_FILES = 1000;
 const MAX_FOLDERS = 1000;
@@ -33,7 +34,7 @@ function segment(value: string): string {
         [...normalized].length > 255
     )
         throw new Error(
-            "A folder or file has an unsupported name. Rename it on your device and choose the folder again.",
+            t("A folder or file has an unsupported name. Rename it on your device and choose the folder again."),
         );
     return normalized;
 }
@@ -43,10 +44,10 @@ export function planFolderUpload(
 ): FolderUploadPlan {
     if (!files.length)
         throw new Error(
-            "The selected folder has no files this browser can provide.",
+            t("The selected folder has no files this browser can provide."),
         );
     if (files.length > MAX_FOLDER_FILES)
-        throw new Error("Choose a folder containing at most 1,000 files.");
+        throw new Error(t("Choose a folder containing at most 1,000 files."));
     const plan: FolderUploadPlan = {
         rootName: "",
         folders: [],
@@ -66,7 +67,7 @@ export function planFolderUpload(
                 existing.kind !== kind)
         )
             throw new Error(
-                "This folder contains duplicate or conflicting names. Rename them on your device before uploading.",
+                t("This folder contains duplicate or conflicting names. Rename them on your device before uploading."),
             );
         names.set(key, { path, kind });
     };
@@ -74,20 +75,20 @@ export function planFolderUpload(
         const relative = file.webkitRelativePath;
         if (!relative || !relative.includes("/"))
             throw new Error(
-                "This browser did not provide folder paths. Use Upload Files instead.",
+                t("This browser did not provide folder paths. Use Upload Files instead."),
             );
         const parts = relative.split("/").map(segment);
         if (parts.length > MAX_PATH_SEGMENTS)
             throw new Error(
-                "Folder paths can contain at most 64 levels, including the file.",
+                t("Folder paths can contain at most 64 levels, including the file."),
             );
         if (segment(file.name) !== parts.at(-1))
             throw new Error(
-                "A selected file has an invalid folder path. Choose the folder again.",
+                t("A selected file has an invalid folder path. Choose the folder again."),
             );
         if (!plan.rootName) plan.rootName = parts[0];
         if (parts[0] !== plan.rootName)
-            throw new Error("Choose one folder at a time.");
+            throw new Error(t("Choose one folder at a time."));
         const path = parts.join("/");
         if (
             !Number.isSafeInteger(file.size) ||
@@ -98,8 +99,8 @@ export function planFolderUpload(
                 path,
                 reason:
                     file.size > maxSize
-                        ? "Exceeds the per-file upload limit"
-                        : "Empty files are not supported",
+                        ? t("Exceeds the per-file upload limit")
+                        : t("Empty files are not supported"),
             });
             continue;
         }
@@ -119,15 +120,15 @@ export function planFolderUpload(
         plan.totalSize += file.size;
         if (!Number.isSafeInteger(plan.totalSize))
             throw new Error(
-                "This selection is too large to track safely. Choose a smaller folder.",
+                t("This selection is too large to track safely. Choose a smaller folder."),
             );
     }
     if (!plan.files.length)
         throw new Error(
-            "No supported files were found. Empty files and files above the upload limit cannot be uploaded.",
+            t("No supported files were found. Empty files and files above the upload limit cannot be uploaded."),
         );
     if (folders.size + 1 > MAX_FOLDERS)
-        throw new Error("Choose a folder containing at most 1,000 folders.");
+        throw new Error(t("Choose a folder containing at most 1,000 folders."));
     plan.folders = [...folders.values()].sort(
         (a, b) => a.length - b.length || a.join("/").localeCompare(b.join("/")),
     );
@@ -146,7 +147,7 @@ export function folderTreeRequest(
     };
     if (new TextEncoder().encode(JSON.stringify(payload)).length > 64 * 1024)
         throw new Error(
-            "The folder names exceed the preparation limit. Choose a smaller folder.",
+            t("The folder names exceed the preparation limit. Choose a smaller folder."),
         );
     return payload;
 }
@@ -183,7 +184,7 @@ export async function prepareFolderUpload(
         itemPath(result.root) !== rootPath
     )
         throw new Error(
-            "The server returned invalid folder preparation information. Retry Preparation.",
+            t("The server returned invalid folder preparation information. Retry Preparation."),
         );
     for (const parts of plan.folders) {
         const path = result.folders[parts.join("/")];
@@ -196,7 +197,7 @@ export async function prepareFolderUpload(
             path === parent + "/"
         )
             throw new Error(
-                "The server returned an incomplete folder tree. Retry Preparation.",
+                t("The server returned an incomplete folder tree. Retry Preparation."),
             );
     }
     return {
@@ -230,6 +231,7 @@ export default function FolderUpload({
     onFilesFallback: () => void;
     onChanged: () => void;
 }) {
+    useLanguage();
     const planned = useMemo(() => {
         if (!supported) return { plan: null, error: "" };
         try {
@@ -267,7 +269,7 @@ export default function FolderUpload({
         if (!plan || state === "preparing") return;
         if (!transfers.canQueue(plan.files.length)) {
             setError(
-                "The upload queue is full. Wait for existing device transfers or cancel some, then retry.",
+                t("The upload queue is full. Wait for existing device transfers or cancel some, then retry."),
             );
             setState("error");
             return;
@@ -323,25 +325,23 @@ export default function FolderUpload({
     };
     if (!supported)
         return (
-            <Modal title="Upload Folder" onClose={onClose}>
+            <Modal title={t("Upload Folder")} onClose={onClose}>
                 <p>
-                    Folder selection is not available in this browser. You can
-                    upload files instead, or use a browser that supports
-                    choosing folders.
+                    {t("Folder selection is not available in this browser. You can upload files instead, or use a browser that supports choosing folders.")}
                 </p>
                 <div className="dialog-actions">
                     <button className="secondary-button" onClick={onClose}>
                         Close
                     </button>
                     <button className="primary-button" onClick={fallback}>
-                        Upload Files
+                        {t("Upload Files")}
                     </button>
                 </div>
             </Modal>
         );
     const plan = planned.plan;
     return (
-        <Modal title="Upload Folder" onClose={close}>
+        <Modal title={t("Upload Folder")} onClose={close}>
             <ErrorNotice message={planned.error || error} />
             {plan && (
                 <>
@@ -387,26 +387,24 @@ export default function FolderUpload({
                     {state === "preparing" && (
                         <div className="folder-upload-progress" role="status">
                             <Spinner />
-                            <strong>Preparing folders…</strong>
+                            <strong>{t("Preparing folders…")}</strong>
                         </div>
                     )}
                     {state === "cancelled" && (
                         <p role="status" className="folder-upload-note">
-                            Preparation cancelled. No files were queued. An
-                            empty folder may remain.
+                            {t("Preparation cancelled. No files were queued. An empty folder may remain.")}
                         </p>
                     )}
                     {state === "error" && (
                         <p className="folder-upload-note">
-                            No files were queued. Retry Preparation, or close
-                            this dialog to choose the folder again.
+                            {t("No files were queued. Retry Preparation, or close this dialog to choose the folder again.")}
                         </p>
                     )}
                 </>
             )}
             <div className="dialog-actions">
                 <button className="secondary-button" onClick={close}>
-                    {state === "preparing" ? "Cancel Preparation" : "Close"}
+                    {state === "preparing" ? t("Cancel Preparation") : t("Close")}
                 </button>
                 {plan ? (
                     <button
@@ -422,10 +420,10 @@ export default function FolderUpload({
                             <RefreshCw size={17} />
                         )}
                         {state === "review"
-                            ? "Upload"
+                            ? t("Upload")
                             : state === "preparing"
-                              ? "Preparing folders…"
-                              : "Retry Preparation"}
+                              ? t("Preparing folders…")
+                              : t("Retry Preparation")}
                     </button>
                 ) : (
                     <button className="primary-button" onClick={fallback}>

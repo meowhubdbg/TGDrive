@@ -37,6 +37,7 @@ import { transfers, uploadBackupState } from "../transfers/transfers";
 import PremiumConnection from "./PremiumConnection";
 import DemoModeNotice from "../../shared/DemoModeNotice";
 import "./SettingsManagement.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 function announceSaved(value: ManagementSettings) {
     window.dispatchEvent(
@@ -49,6 +50,7 @@ function announceSaved(value: ManagementSettings) {
     );
 }
 function ClientHealth({ client }: { client: ManagedClient }) {
+    useLanguage();
     const label = clientConnectionLabel(client);
     return (
         <span
@@ -76,6 +78,7 @@ export default function SettingsManagement({
     onNotice?: (message: string, error?: boolean) => void;
     demoMode?: boolean;
 }) {
+    useLanguage();
     const [settings, setSettings] = useState<ManagementSettings | null>(null);
     const [draft, setDraft] = useState<ConnectionDraft | null>(null);
     const [target, setTarget] = useState<string | null>(null);
@@ -174,7 +177,7 @@ export default function SettingsManagement({
             } finally {
                 manualPending.current = false;
             }
-        }, "Connection status refreshed.");
+        }, t("Connection status refreshed."));
     const refreshConnections = () => {
         if (demoMode) return;
         return run(async (signal) => {
@@ -202,7 +205,7 @@ export default function SettingsManagement({
             } finally {
                 manualPending.current = false;
             }
-        }, "Connection checks requested.");
+        }, t("Connection checks requested."));
     };
     useEffect(() => {
         firstField.current?.focus();
@@ -234,8 +237,8 @@ export default function SettingsManagement({
         recovery.protected_revision < recovery.metadata_revision;
     const blockedReason =
         unfinished || jobsPending
-            ? "Finish or cancel pending transfers before saving connection changes."
-            : "Restore the database connection before saving connection changes.";
+            ? t("Finish or cancel pending transfers before saving connection changes.")
+            : t("Restore the database connection before saving connection changes.");
     const credentialRepair = isCredentialRepair(draft, settings);
     const closeEditor = () => {
         setDraft(null);
@@ -257,7 +260,7 @@ export default function SettingsManagement({
         const key = crypto.randomUUID();
         next.clients.push({
             key,
-            label: kind === "bot" ? "Storage Bot" : "My Premium account",
+            label: kind === "bot" ? t("Storage Bot") : t("My Premium account"),
             kind,
             enabled: true,
             credential: "",
@@ -326,8 +329,8 @@ export default function SettingsManagement({
             closeEditor();
             setNotice(
                 value.restart_required
-                    ? "Verified and saved. Restart TGDrive to apply your connection changes."
-                    : "Connection verified and saved.",
+                    ? t("Verified and saved. Restart TGDrive to apply your connection changes.")
+                    : t("Connection verified and saved."),
             );
         } catch (cause) {
             if (!mounted.current) return;
@@ -337,7 +340,7 @@ export default function SettingsManagement({
             ) {
                 closeEditor();
                 setFormError(
-                    "Connection settings changed elsewhere. Review the latest configuration and try again.",
+                    t("Connection settings changed elsewhere. Review the latest configuration and try again."),
                 );
                 await load();
             } else setFormError(errorMessage(cause));
@@ -350,7 +353,7 @@ export default function SettingsManagement({
             {blocked && (
                 <p className="management-caption">
                     {credentialRepair
-                        ? "You can repair a token or session for the same Telegram account while keeping pending transfers. Other connection changes must wait."
+                        ? t("You can repair a token or session for the same Telegram account while keeping pending transfers. Other connection changes must wait.")
                         : blockedReason}{" "}
                     <button
                         type="button"
@@ -363,7 +366,7 @@ export default function SettingsManagement({
                 </p>
             )}
             {settings && draft && settings.revision !== draft.revision && (
-                <ErrorNotice message="The saved configuration changed. Cancel and reopen this editor before saving." />
+                <ErrorNotice message={t("The saved configuration changed. Cancel and reopen this editor before saving.")} />
             )}
             <ErrorNotice message={formError} />
             <div className="management-actions">
@@ -382,7 +385,7 @@ export default function SettingsManagement({
                         }
                     >
                         {saving ? <Spinner /> : <Check size={17} />}
-                        {saving ? "Verifying…" : "Verify and Save"}
+                        {saving ? t("Verifying…") : t("Verify and Save")}
                     </button>
                 )}
                 <button
@@ -391,13 +394,12 @@ export default function SettingsManagement({
                     disabled={saving}
                     onClick={closeEditor}
                 >
-                    {dirty ? "Cancel Changes" : "Done"}
+                    {dirty ? t("Cancel Changes") : t("Done")}
                 </button>
             </div>
             {saving && (
                 <p role="status" className="management-caption">
-                    Checking accounts and channel access. Your current
-                    connection stays active.
+                    {t("Checking accounts and channel access. Your current connection stays active.")}
                 </p>
             )}
         </div>
@@ -429,7 +431,7 @@ export default function SettingsManagement({
                         <div className="management-fields">
                             <div>
                                 <label htmlFor={"client-label-" + row.key}>
-                                    Local Label
+                                    {t("Local Label")}
                                 </label>
                                 <input
                                     ref={firstField}
@@ -446,9 +448,9 @@ export default function SettingsManagement({
                             </div>
                             <div>
                                 <label htmlFor={"client-credential-" + row.key}>
-                                    {row.id ? "Replace " : ""}
+                                    {row.id ? t("Replace ") : ""}
                                     {row.kind === "bot"
-                                        ? "Bot Token"
+                                        ? t("Bot Token")
                                         : "Telethon Session"}
                                 </label>
                                 <input
@@ -472,10 +474,10 @@ export default function SettingsManagement({
                                     className="management-caption"
                                 >
                                     {row.id
-                                        ? "Leave blank to keep the saved credential."
+                                        ? t("Leave blank to keep the saved credential.")
                                         : row.kind === "bot"
-                                          ? "Paste the token from BotFather. It stays hidden after saving."
-                                          : "Import a Telethon StringSession generated locally. Treat it as an account credential."}
+                                          ? t("Paste the token from BotFather. It stays hidden after saving.")
+                                          : t("Import a Telethon StringSession generated locally. Treat it as an account credential.")}
                                 </p>
                             </div>
                         </div>
@@ -490,7 +492,7 @@ export default function SettingsManagement({
                                         })
                                     }
                                 />{" "}
-                                Enabled after restart
+                                {t("Enabled after restart")}
                             </label>
                             {row.id && (
                                 <button
@@ -509,8 +511,7 @@ export default function SettingsManagement({
                         </div>
                         {row.kind === "bot" && (
                             <p className="management-caption">
-                                The bot needs channel administrator permission
-                                to post and delete messages.
+                                {t("The bot needs channel administrator permission to post and delete messages.")}
                             </p>
                         )}
                     </>
@@ -522,7 +523,7 @@ export default function SettingsManagement({
     const selected = draft?.clients.find((row) => row.key === target);
     const connectedClients =
         settings?.clients.filter(
-            (client) => clientConnectionLabel(client) === "Connected",
+            (client) => clientConnectionLabel(client) === t("Connected"),
         ).length ?? 0;
     return (
         <div
@@ -549,7 +550,7 @@ export default function SettingsManagement({
                         ) : (
                             <RefreshCw size={16} />
                         )}{" "}
-                        Try Again
+                        {t("Try Again")}
                     </button>
                 </div>
             )}
@@ -563,12 +564,10 @@ export default function SettingsManagement({
                 <div className="management-pending" role="alert">
                     <AlertCircle size={20} aria-hidden="true" />
                     <div>
-                        <strong>Storage channel needs attention</strong>
+                        <strong>{t("Storage channel needs attention")}</strong>
                         <p>{settings.storage_channel_error}</p>
                         <p>
-                            Resolve the issue above, then restart TGDrive to
-                            check the channel again. Keep the same storage
-                            channel for this drive.
+                            {t("Resolve the issue above, then restart TGDrive to check the channel again. Keep the same storage channel for this drive.")}
                         </p>
                     </div>
                 </div>
@@ -577,18 +576,15 @@ export default function SettingsManagement({
                 <div className="management-pending" role="status">
                     <AlertCircle size={20} />
                     <div>
-                        <strong>Saved changes need a restart</strong>
+                        <strong>{t("Saved changes need a restart")}</strong>
                         <p>
-                            New file changes are paused. Your running connection
-                            is still available for browsing and downloads.
+                            {t("New file changes are paused. Your running connection is still available for browsing and downloads.")}
                         </p>
                         <details>
-                            <summary>How to Restart</summary>
+                            <summary>{t("How to Restart")}</summary>
                             <code>docker compose restart app</code>
                             <p>
-                                Run this in the installation folder, using the
-                                existing Compose project name if you selected
-                                one.
+                                {t("Run this in the installation folder, using the existing Compose project name if you selected one.")}
                             </p>
                         </details>
                     </div>
@@ -603,7 +599,7 @@ export default function SettingsManagement({
                         <div className="settings-section-title">
                             <div>
                                 <h2 id="storage-clients-heading">
-                                    Storage Clients
+                                    {t("Storage Clients")}
                                 </h2>
                                 <p>
                                     Bots store your files. Available Premium
@@ -628,7 +624,7 @@ export default function SettingsManagement({
                                         Boolean(draft) ||
                                         premiumOpen
                                     }
-                                    title="Check saved credentials and storage channel access"
+                                    title={t("Check saved credentials and storage channel access")}
                                     onClick={() => void refreshConnections()}
                                 >
                                     {refreshingConnections || checksPending ? (
@@ -637,10 +633,10 @@ export default function SettingsManagement({
                                         <RefreshCw size={16} />
                                     )}
                                     {refreshingConnections || checksPending
-                                        ? "Checking…"
+                                        ? t("Checking…")
                                         : checksBusy
-                                          ? "Waiting to retry…"
-                                          : "Refresh"}
+                                          ? t("Waiting to retry…")
+                                          : t("Refresh")}
                                 </button>
                                 <button
                                     type="button"
@@ -680,13 +676,13 @@ export default function SettingsManagement({
                             className="managed-client-columns"
                             aria-hidden="true"
                         >
-                            <span>Account</span>
-                            <span>Connection & activity</span>
+                            <span>{t("Account")}</span>
+                            <span>{t("Connection & activity")}</span>
                             <span />
                         </div>
                         <ul
                             className="managed-client-list"
-                            aria-label="Configured storage clients"
+                            aria-label={t("Configured storage clients")}
                         >
                             {settings.clients.map((client) => (
                                 <li
@@ -712,8 +708,8 @@ export default function SettingsManagement({
                                                     <>@{client.username} · </>
                                                 )}
                                                 {client.kind === "bot"
-                                                    ? "Storage Bot"
-                                                    : "Premium account"}
+                                                    ? t("Storage Bot")
+                                                    : t("Premium account")}
                                             </span>
                                         </div>
                                         <div className="managed-client-state">
@@ -723,9 +719,9 @@ export default function SettingsManagement({
                                                     "passed" &&
                                                 client.active_leases === 0 ? (
                                                     client.kind === "bot" ? (
-                                                        "Token and channel verified"
+                                                        t("Token and channel verified")
                                                     ) : (
-                                                        "Account and channel verified"
+                                                        t("Account and channel verified")
                                                     )
                                                 ) : (
                                                     <>
@@ -753,7 +749,7 @@ export default function SettingsManagement({
                                             type="button"
                                             className="text-button"
                                             aria-label={
-                                                "Manage " +
+                                                t("Manage ") +
                                                 clientDisplayName(client)
                                             }
                                             disabled={
@@ -772,7 +768,7 @@ export default function SettingsManagement({
                                             }
                                         >
                                             <Pencil size={16} />
-                                            <span>Manage</span>
+                                            <span>{t("Manage")}</span>
                                         </button>
                                     </div>
                                     {target === client.id &&
@@ -784,8 +780,8 @@ export default function SettingsManagement({
                                 <li className="is-editing new-client-editor">
                                     <h3>
                                         {selected.kind === "bot"
-                                            ? "Add Storage Bot"
-                                            : "Import Premium Session"}
+                                            ? t("Add Storage Bot")
+                                            : t("Import Premium Session")}
                                     </h3>
                                     {editor(selected)}
                                 </li>
@@ -803,7 +799,7 @@ export default function SettingsManagement({
                                     announceSaved(value);
                                     setPremiumOpen(false);
                                     setNotice(
-                                        "Premium account verified and saved. Restart TGDrive to use it.",
+                                        t("Premium account verified and saved. Restart TGDrive to use it."),
                                     );
                                 }}
                             />
@@ -818,16 +814,13 @@ export default function SettingsManagement({
                                     onClick={() => void refreshSettings()}
                                 >
                                     {refreshingConnections && <Spinner />} Check
-                                    Readiness
+                                    {t("Readiness")}
                                 </button>
                             </p>
                         )}
                         {cleanRepair && (
                             <p className="management-caption">
-                                The last confirmed catalog is current. You can
-                                repair a failed connection; backup needs
-                                attention until the repaired service restarts
-                                and verifies it.
+                                {t("The last confirmed catalog is current. You can repair a failed connection; backup needs attention until the repaired service restarts and verifies it.")}
                             </p>
                         )}
                         {settings.restart_required &&
@@ -865,10 +858,9 @@ export default function SettingsManagement({
                     >
                         <div className="settings-section-title">
                             <div>
-                                <h2 id="telegram-api-heading">Telegram API</h2>
+                                <h2 id="telegram-api-heading">{t("Telegram API")}</h2>
                                 <p>
-                                    Application credentials for connecting this
-                                    installation to Telegram.
+                                    {t("Application credentials for connecting this installation to Telegram.")}
                                 </p>
                             </div>
                             <button
@@ -891,23 +883,23 @@ export default function SettingsManagement({
                         </div>
                         <dl className="connection-api-summary">
                             <div>
-                                <dt>API ID</dt>
+                                <dt>{t("API ID")}</dt>
                                 <dd>{settings.api_id}</dd>
                             </div>
                             <div>
-                                <dt>API Hash</dt>
+                                <dt>{t("API Hash")}</dt>
                                 <dd>
                                     <KeyRound size={15} />
                                     {settings.api_hash_configured
-                                        ? "Saved · hidden"
-                                        : "Not Configured"}
+                                        ? t("Saved · hidden")
+                                        : t("Not Configured")}
                                 </dd>
                             </div>
                             <div>
-                                <dt>Storage Channel</dt>
+                                <dt>{t("Storage Channel")}</dt>
                                 <dd>
                                     {settings.storage_channel}
-                                    <small>Fixed for this drive</small>
+                                    <small>{t("Fixed for this drive")}</small>
                                 </dd>
                             </div>
                         </dl>
@@ -941,7 +933,7 @@ export default function SettingsManagement({
                                         </div>
                                         <div>
                                             <label htmlFor="telegram-api-hash">
-                                                Replace API Hash
+                                                {t("Replace API Hash")}
                                             </label>
                                             <input
                                                 id="telegram-api-hash"
@@ -958,8 +950,7 @@ export default function SettingsManagement({
                                                 }
                                             />
                                             <p className="management-caption">
-                                                Leave blank to keep the saved
-                                                hash.
+                                                {t("Leave blank to keep the saved hash.")}
                                             </p>
                                         </div>
                                     </div>
@@ -968,10 +959,9 @@ export default function SettingsManagement({
                             </form>
                         )}
                         <details className="connection-advanced">
-                            <summary>Advanced Connection Options</summary>
+                            <summary>{t("Advanced Connection Options")}</summary>
                             <p>
-                                Already have an authorized Telethon
-                                StringSession?
+                                {t("Already have an authorized Telethon StringSession?")}
                             </p>
                             <button
                                 type="button"

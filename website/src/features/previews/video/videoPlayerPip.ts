@@ -1,6 +1,7 @@
 import pipStyles from "./videoPlayerPip.css?inline";
 import subtitleStyles from "./MovTextRenderer.css?inline";
 import { formatVideoTime } from "./videoWatchProgress";
+import { t } from "../../../shared/i18n";
 
 type PipWindow = Window & typeof globalThis;
 type PipOptions = { width?: number; height?: number };
@@ -27,9 +28,9 @@ function attachPipControls(player: PipPlayer, pip: PipWindow): () => void {
     const play = doc.querySelector<HTMLButtonElement>(".play-pause");
     const mute = doc.querySelector<HTMLButtonElement>(".mute-toggle");
     for (const [selector, label] of [
-        [".seek-back", "Rewind 10 seconds"],
-        [".seek-fwd", "Forward 10 seconds"],
-        [".back-to-tab", "Back to video"],
+        [".seek-back", t("Rewind 10 seconds")],
+        [".seek-fwd", t("Forward 10 seconds")],
+        [".back-to-tab", t("Back to video")],
     ]) {
         const button = doc.querySelector<HTMLButtonElement>(selector);
         button?.setAttribute("aria-label", label);
@@ -38,19 +39,19 @@ function attachPipControls(player: PipPlayer, pip: PipWindow): () => void {
     for (const button of doc.querySelectorAll<HTMLButtonElement>(".pip-btn"))
         button.type = "button";
     controls?.setAttribute("role", "group");
-    controls?.setAttribute("aria-label", "Video controls");
+    controls?.setAttribute("aria-label", t("Video controls"));
     if (position) {
         position.tabIndex = 0;
         position.setAttribute("role", "slider");
-        position.setAttribute("aria-label", "Video position");
+        position.setAttribute("aria-label", t("Video position"));
         position.setAttribute("aria-orientation", "horizontal");
         position.setAttribute("aria-valuemin", "0");
     }
     const sync = () => {
-        const playLabel = player.paused || player.ended ? "Play" : "Pause";
+        const playLabel = player.paused || player.ended ? t("Play") : t("Pause");
         play?.setAttribute("aria-label", playLabel);
         if (play) play.title = playLabel;
-        const muteLabel = player.muted ? "Unmute" : "Mute";
+        const muteLabel = player.muted ? t("Unmute") : t("Mute");
         mute?.setAttribute("aria-label", muteLabel);
         if (mute) mute.title = muteLabel;
         if (position) {
@@ -65,7 +66,7 @@ function attachPipControls(player: PipPlayer, pip: PipWindow): () => void {
             position.setAttribute("aria-valuenow", String(time));
             position.setAttribute(
                 "aria-valuetext",
-                formatVideoTime(time) + " of " + formatVideoTime(duration),
+                formatVideoTime(time) + t(" of ") + formatVideoTime(duration),
             );
             position.setAttribute("aria-disabled", String(duration <= 0));
         }
@@ -167,7 +168,7 @@ export function installVideoPlayerPip(element: HTMLElement): () => void {
             if (disposed) {
                 pip.close();
                 throw new DOMException(
-                    "The video preview was closed.",
+                    t("The video preview was closed."),
                     "AbortError",
                 );
             }

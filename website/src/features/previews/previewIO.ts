@@ -1,3 +1,4 @@
+import { t } from "../../shared/i18n";
 export class PreviewLimitError extends Error {}
 /** Read no more than limit bytes, releasing the request on every early exit. */
 export async function readBoundedResponse(
@@ -8,10 +9,10 @@ export async function readBoundedResponse(
     const declared = Number(response.headers.get("Content-Length"));
     if (Number.isFinite(declared) && declared > limit) {
         await response.body?.cancel();
-        throw new PreviewLimitError("Preview exceeds the allowed size.");
+        throw new PreviewLimitError(t("Preview exceeds the allowed size."));
     }
     const reader = response.body?.getReader();
-    if (!reader) throw new Error("The preview response was empty.");
+    if (!reader) throw new Error(t("The preview response was empty."));
     const abort = () => {
         void reader.cancel().catch(() => {});
     };
@@ -31,7 +32,7 @@ export async function readBoundedResponse(
             size += value.byteLength;
             if (size > limit)
                 throw new PreviewLimitError(
-                    "Preview exceeds the allowed size.",
+                    t("Preview exceeds the allowed size."),
                 );
             chunks.push(value);
         }

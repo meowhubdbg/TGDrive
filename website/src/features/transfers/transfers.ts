@@ -26,6 +26,7 @@ import {
     INITIAL_DEVICE_UPLOAD_CONCURRENCY,
     MAX_DEVICE_UPLOAD_CONCURRENCY,
 } from "./deviceUploadConcurrency";
+import { t } from "../../shared/i18n";
 export type TransferState =
     | "queued"
     | "verifying"
@@ -97,7 +98,7 @@ function readRecoveryRecords() {
         const value: unknown = JSON.parse(
             localStorage.getItem(STORAGE_KEY) || "[]",
         );
-        if (!Array.isArray(value)) throw new Error("Invalid recovery array");
+        if (!Array.isArray(value)) throw new Error(t("Invalid recovery array"));
         seed = value.filter((row) => row && typeof row.key === "string");
         invalid = seed.length !== value.length;
     } catch {
@@ -248,7 +249,7 @@ export async function verifyReceivedChunks(
     let checked = 0;
     for (const chunk of [...chunks].sort((a, b) => a.offset - b.offset)) {
         if (signal?.aborted)
-            throw new DOMException("Upload paused", "AbortError");
+            throw new DOMException(t("Upload paused"), "AbortError");
         if (chunk.offset >= offset) break;
         if (
             chunk.offset !== checked ||
@@ -256,7 +257,7 @@ export async function verifyReceivedChunks(
             chunk.offset + chunk.size > offset
         )
             throw new Error(
-                "The server has incomplete resume information. Start a new upload.",
+                t("The server has incomplete resume information. Start a new upload."),
             );
         const digest = await crypto.subtle.digest(
             "SHA-256",
@@ -269,16 +270,16 @@ export async function verifyReceivedChunks(
             .join("");
         if (hash !== chunk.sha256)
             throw new Error(
-                "This file differs from the original upload. Choose the original file or cancel and start again.",
+                t("This file differs from the original upload. Choose the original file or cancel and start again."),
             );
         if (signal?.aborted)
-            throw new DOMException("Upload paused", "AbortError");
+            throw new DOMException(t("Upload paused"), "AbortError");
         checked += chunk.size;
         progress(checked);
     }
     if (checked !== offset)
         throw new Error(
-            "The server has incomplete resume information. Start a new upload.",
+            t("The server has incomplete resume information. Start a new upload."),
         );
 }
 export function uploadBackupState(
@@ -322,26 +323,26 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
     let phase =
         state === "error"
             ? job.kind === "delete"
-                ? "Deletion failed. Retry to finish cleanup"
+                ? t("Deletion failed. Retry to finish cleanup")
                 : job.phase === "backup_pending"
-                  ? "Backup Needs Attention. Retry to secure this file"
+                  ? t("Backup Needs Attention. Retry to secure this file")
                   : job.kind === "torrent"
-                    ? "Torrent import failed"
-                    : "Upload failed"
+                    ? t("Torrent import failed")
+                    : t("Upload failed")
             : state === "cancelled"
-              ? "Cancelled"
+              ? t("Cancelled")
               : state === "completed"
                 ? job.kind === "delete"
-                    ? "Permanently deleted"
-                    : "Available in your drive"
+                    ? t("Permanently deleted")
+                    : t("Available in your drive")
                 : state === "cancelling"
-                  ? "Cancelling and cleaning up"
+                  ? t("Cancelling and cleaning up")
                   : job.kind === "delete"
-                    ? "Deleting from Telegram"
+                    ? t("Deleting from Telegram")
                     : job.phase === "backup_pending"
-                      ? "Securing your drive backup in Telegram"
+                      ? t("Securing your drive backup in Telegram")
                       : job.phase === "source_retry_wait"
-                        ? "Source interrupted · retrying automatically in " +
+                        ? t("Source interrupted · retrying automatically in ") +
                           Math.max(
                               0,
                               Math.ceil(
@@ -349,55 +350,55 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
                                       Date.now() / 1000,
                               ),
                           ) +
-                          "s · attempt " +
+                          t("s · attempt ") +
                           (job.source_attempt || 2) +
-                          " of " +
+                          t(" of ") +
                           (job.source_max_attempts || 4)
                         : job.phase === "retry_wait"
-                          ? "Waiting for Telegram; retry scheduled"
+                          ? t("Waiting for Telegram; retry scheduled")
                           : ["checking_source", "downloading"].includes(
                                   job.phase,
                               ) && job.download_mode === "waiting_storage"
-                            ? "Waiting for temporary storage"
+                            ? t("Waiting for temporary storage")
                             : job.phase === "checking_source" &&
                                 job.download_mode === "queued"
-                              ? "Waiting for a source connection"
+                              ? t("Waiting for a source connection")
                               : job.phase === "checking_source"
                                 ? job.status === "queued"
-                                    ? "Waiting to check source"
-                                    : "Checking source…"
+                                    ? t("Waiting to check source")
+                                    : t("Checking source…")
                                 : job.phase === "downloading"
                                   ? job.download_mode === "warm"
-                                      ? "Queued · receiving slowly"
-                                      : "Downloading from URL"
+                                      ? t("Queued · receiving slowly")
+                                      : t("Downloading from URL")
                                   : job.phase === "finalizing"
-                                    ? "Publishing to the channel"
+                                    ? t("Publishing to the channel")
                                     : job.status === "queued"
-                                      ? "Queued for Telegram"
-                                      : "Uploading to Telegram";
+                                      ? t("Queued for Telegram")
+                                      : t("Uploading to Telegram");
     if (isArchiveTransfer(job)) {
         if (state === "error")
             phase =
                 job.kind === "archive"
-                    ? "ZIP creation failed"
-                    : "Extraction failed";
+                    ? t("ZIP creation failed")
+                    : t("Extraction failed");
         else if (state === "completed")
             phase =
                 job.kind === "archive"
-                    ? "ZIP available in your drive"
-                    : "Extracted files available in your drive";
+                    ? t("ZIP available in your drive")
+                    : t("Extracted files available in your drive");
         else if (state === "uploading") {
-            if (job.status === "queued") phase = "Queued on server";
+            if (job.status === "queued") phase = t("Queued on server");
             else if (job.phase === "archiving")
-                phase = "Creating ZIP on the server";
+                phase = t("Creating ZIP on the server");
             else if (job.phase === "extracting")
-                phase = "Extracting files on the server";
+                phase = t("Extracting files on the server");
             else if (job.phase === "downloading")
-                phase = "Reading archive from your drive";
+                phase = t("Reading archive from your drive");
             else if (job.phase === "verifying")
-                phase = "Checking archive before saving";
+                phase = t("Checking archive before saving");
             else if (job.phase === "uploading" && job.kind === "extract")
-                phase = "Saving extracted files to Telegram";
+                phase = t("Saving extracted files to Telegram");
         }
     }
     if (
@@ -407,19 +408,19 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         if (job.phase === "torrent_metadata")
             phase =
                 job.status === "queued"
-                    ? "Waiting to read torrent"
-                    : "Reading torrent metadata…";
+                    ? t("Waiting to read torrent")
+                    : t("Reading torrent metadata…");
         else if (job.phase === "downloading")
-            phase = "Downloading from torrent peers";
+            phase = t("Downloading from torrent peers");
         else if (job.phase === "torrent_uploading")
-            phase = "Importing files to Telegram";
+            phase = t("Importing files to Telegram");
         if (job.torrent_files && job.phase === "torrent_uploading")
             phase +=
                 " · " +
                 job.torrent_files.completed +
                 "/" +
                 job.torrent_files.total +
-                " files";
+                t(" files");
     }
     if (
         state === "uploading" &&
@@ -429,15 +430,15 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         job.telegram_parts.total > 1
     ) {
         const { stored, total } = job.telegram_parts;
-        phase += " · " + stored + "/" + total + " Parts in Channel";
+        phase += " · " + stored + "/" + total + t(" Parts in Channel");
     }
     if (job.queue && job.queue.position > 0) {
-        phase += " · Queue position " + job.queue.position;
+        phase += t(" · Queue position ") + job.queue.position;
         if (job.queue.estimated_wait_seconds != null)
             phase +=
-                " · about " +
+                t(" · about ") +
                 Math.ceil(job.queue.estimated_wait_seconds) +
-                "s wait";
+                t("s wait");
     }
     return {
         state,
@@ -558,7 +559,7 @@ export class TransferManager {
             );
             if (saved.invalid)
                 this.recoveryWarning =
-                    "Some transfer recovery information could not be loaded. Valid saved transfers are still available.";
+                    t("Some transfer recovery information could not be loaded. Valid saved transfers are still available.");
             this.items = saved.rows.map((item) => ({
                 ...safeTransferMetadata([item])[0],
                 initiatedHere: true,
@@ -585,18 +586,18 @@ export class TransferManager {
                     item.remoteRequestId &&
                     !item.jobId &&
                     !terminal.has(item.state)
-                        ? "Checking import status…"
+                        ? t("Checking import status…")
                         : item.jobId
                           ? item.phase
                           : terminal.has(item.state)
                             ? item.phase
                             : isServerImport(item)
-                              ? "Import is missing its server job. Start a new import."
-                              : "Choose the original file to resume",
+                              ? t("Import is missing its server job. Start a new import.")
+                              : t("Choose the original file to resume"),
             }));
         } catch {
             this.recoveryWarning =
-                "Your browser could not load transfer recovery information. Keep this tab open until device transfers finish.";
+                t("Your browser could not load transfer recovery information. Keep this tab open until device transfers finish.");
         }
         this.mergeDismissed();
         this.persistedDismissed = new Set(this.dismissed);
@@ -635,7 +636,7 @@ export class TransferManager {
                 localStorage.getItem(STORAGE_PREFIX + item.key) !== "null";
         } catch {
             this.recoveryWarning =
-                "Your browser could not read transfer recovery information. Keep this tab open until device transfers finish.";
+                t("Your browser could not read transfer recovery information. Keep this tab open until device transfers finish.");
             if (!this.persisted.has(item.key)) return true;
             throw new Error(
                 "Your browser could not read this transfer's recovery information. Restore browser storage access before resuming or cancelling it.",
@@ -645,7 +646,7 @@ export class TransferManager {
             if (!this.persisted.has(item.key)) return true;
             if (unreadable) {
                 this.recoveryWarning =
-                    "Some transfer recovery information could not be loaded. Valid saved transfers are still available.";
+                    t("Some transfer recovery information could not be loaded. Valid saved transfers are still available.");
                 throw new Error(
                     "This transfer's saved recovery information is unreadable. Keep this tab open and restore browser storage before resuming or cancelling it.",
                 );
@@ -684,7 +685,7 @@ export class TransferManager {
         if (!globalThis.navigator?.locks)
             return Promise.reject(
                 new Error(
-                    "Device uploads require a browser with Web Locks over HTTPS or localhost. Update your browser and reopen TGDrive securely.",
+                    t("Device uploads require a browser with Web Locks over HTTPS or localhost. Update your browser and reopen TGDrive securely."),
                 ),
             );
         return navigator.locks.request(
@@ -731,7 +732,7 @@ export class TransferManager {
         if (!item || isServerImport(item)) return;
         // Cancellation is a signal; another tab's older snapshot cannot replace this owner's IDs or offsets.
         item.state = state || "cancelling";
-        item.phase = "Cancelling and cleaning up";
+        item.phase = t("Cancelling and cleaning up");
         item.controller?.abort();
         if (state === "cancelled") item.file = undefined;
         if (!state) this.items = this.items.filter((row) => row !== item);
@@ -929,11 +930,11 @@ export class TransferManager {
                 this.historyStorageDirty = false;
             } else this.persistRecovery(changed!);
             this.recoveryWarning = this.recoveryInvalid
-                ? "Some transfer recovery information could not be loaded. Valid saved transfers are still available."
+                ? t("Some transfer recovery information could not be loaded. Valid saved transfers are still available.")
                 : "";
         } catch {
             this.recoveryWarning =
-                "Your browser could not save transfer recovery information. Keep this tab open until device transfers finish.";
+                t("Your browser could not save transfer recovery information. Keep this tab open until device transfers finish.");
         }
         for (const listener of this.listeners) listener();
     }
@@ -1142,8 +1143,8 @@ export class TransferManager {
                 rejected.push(
                     file.name +
                         (file.size
-                            ? ": exceeds the upload limit"
-                            : ": empty files are not supported"),
+                            ? t(": exceeds the upload limit")
+                            : t(": empty files are not supported")),
                 );
                 return false;
             }
@@ -1152,7 +1153,7 @@ export class TransferManager {
         if (requireAll && rejected.length) return rejected;
         if (!this.canQueue(accepted.length))
             return [
-                "The upload queue can track up to 2,000 files in unfinished batches. Finish or cancel an existing batch, then try again.",
+                t("The upload queue can track up to 2,000 files in unfinished batches. Finish or cancel an existing batch, then try again."),
             ];
         if (!accepted.length) return rejected;
         const folder = batch?.folderUpload;
@@ -1173,7 +1174,7 @@ export class TransferManager {
                 lastModified: file.lastModified,
                 destination,
                 state: "queued",
-                phase: "Waiting to send from this device",
+                phase: t("Waiting to send from this device"),
                 current: 0,
                 total: file.size,
                 file,
@@ -1202,7 +1203,7 @@ export class TransferManager {
             jobId,
             kind,
             state: "uploading",
-            phase: "Queued on server",
+            phase: t("Queued on server"),
             current: 0,
             total: 0,
         });
@@ -1223,8 +1224,8 @@ export class TransferManager {
         } catch {
             throw new Error(
                 kind === "torrent"
-                    ? "Enter a magnet link or a public HTTP or HTTPS .torrent URL."
-                    : "Enter a direct HTTP or HTTPS file link.",
+                    ? t("Enter a magnet link or a public HTTP or HTTPS .torrent URL.")
+                    : t("Enter a direct HTTP or HTTPS file link."),
             );
         }
         const magnet = kind === "torrent" && parsed.protocol === "magnet:";
@@ -1241,18 +1242,18 @@ export class TransferManager {
         )
             throw new Error(
                 kind === "torrent"
-                    ? "Enter a v1 or hybrid magnet link, or a public HTTP or HTTPS .torrent URL."
-                    : "Enter a direct HTTP or HTTPS file link.",
+                    ? t("Enter a v1 or hybrid magnet link, or a public HTTP or HTTPS .torrent URL.")
+                    : t("Enter a direct HTTP or HTTPS file link."),
             );
         if (!this.canQueue(1))
             throw new Error(
-                "Finish or cancel an existing transfer before adding more.",
+                t("Finish or cancel an existing transfer before adding more."),
             );
         const key = crypto.randomUUID();
         let name = magnet
-            ? parsed.searchParams.get("dn") || "Torrent import"
+            ? parsed.searchParams.get("dn") || t("Torrent import")
             : parsed.pathname.split("/").at(-1) ||
-              (kind === "torrent" ? "Torrent import" : "URL import");
+              (kind === "torrent" ? t("Torrent import") : t("URL import"));
         try {
             name = decodeURIComponent(name);
         } catch {
@@ -1278,8 +1279,8 @@ export class TransferManager {
             stage: kind === "torrent" ? "torrent_metadata" : "checking_source",
             phase:
                 kind === "torrent"
-                    ? "Starting torrent import…"
-                    : "Starting URL import…",
+                    ? t("Starting torrent import…")
+                    : t("Starting URL import…"),
         });
         this.remoteStarts.set(key, {
             url,
@@ -1312,8 +1313,8 @@ export class TransferManager {
             item.state = "uploading";
             item.phase =
                 item.kind === "torrent"
-                    ? "Reading torrent metadata…"
-                    : "Checking source…";
+                    ? t("Reading torrent metadata…")
+                    : t("Checking source…");
             item.stage =
                 item.kind === "torrent"
                     ? "torrent_metadata"
@@ -1331,7 +1332,7 @@ export class TransferManager {
             if (generation !== this.pollGeneration) return;
             if (!result.id && result.data.status === "queued")
                 throw new Error(
-                    "The server is still accepting this import. Retry to check it.",
+                    t("The server is still accepting this import. Retry to check it."),
                 );
             this.acceptRemote(key, result);
         } catch (error) {
@@ -1343,7 +1344,7 @@ export class TransferManager {
                     item.kind === "torrent"
                         ? "torrent_metadata"
                         : "checking_source",
-                phase: "Import needs attention",
+                phase: t("Import needs attention"),
                 error: errorMessage(originalError || error),
             });
         }
@@ -1381,7 +1382,7 @@ export class TransferManager {
         if (!item) return;
         if (isServerImport(item))
             throw new Error(
-                "Imports resume on the server. Retry the transfer instead.",
+                t("Imports resume on the server. Retry the transfer instead."),
             );
         if (
             !this.reconcileDeviceTransfer(item) ||
@@ -1396,7 +1397,7 @@ export class TransferManager {
             file.size !== item.size
         )
             throw new Error(
-                "Choose the same file name and size as the original upload.",
+                t("Choose the same file name and size as the original upload."),
             );
         this.deviceRetryAttempts.delete(key);
         this.stagingRetries.delete(key);
@@ -1404,7 +1405,7 @@ export class TransferManager {
             file,
             state: "queued",
             error: undefined,
-            phase: "Waiting to check the original file",
+            phase: t("Waiting to check the original file"),
         });
         void this.startNext();
     }
@@ -1414,7 +1415,7 @@ export class TransferManager {
             recovery = readRecoveryRecords();
         } catch {
             throw new Error(
-                "Your browser could not read transfer recovery information. Restore browser storage access before resuming this folder.",
+                t("Your browser could not read transfer recovery information. Restore browser storage access before resuming this folder."),
             );
         }
         const saved = new Map(recovery.rows.map((row) => [row.key, row]));
@@ -1463,9 +1464,9 @@ export class TransferManager {
             if (!candidates?.length) continue;
             if (candidates.length !== 1 || expected.get(key) !== 1) {
                 errors.push(
-                    "More than one file matches " +
+                    t("More than one file matches ") +
                         (item.relativePath || item.name) +
-                        ". Choose that file individually.",
+                        t(". Choose that file individually."),
                 );
                 continue;
             }
@@ -1476,7 +1477,7 @@ export class TransferManager {
             ) {
                 errors.push(
                     (item.relativePath || item.name) +
-                        ": the name or size differs from the original upload.",
+                        t(": the name or size differs from the original upload."),
                 );
                 continue;
             }
@@ -1485,7 +1486,7 @@ export class TransferManager {
                 state: "queued",
                 error: undefined,
                 finishedAt: undefined,
-                phase: "Waiting to check the original file",
+                phase: t("Waiting to check the original file"),
             });
             this.deviceRetryAttempts.delete(item.key);
             this.stagingRetries.delete(item.key);
@@ -1530,7 +1531,7 @@ export class TransferManager {
                 jobId: payload.id,
                 state: "uploading",
                 error: undefined,
-                phase: "Queued for retry",
+                phase: t("Queued for retry"),
             });
             void this.poll();
         } else if (item.file) {
@@ -1539,26 +1540,26 @@ export class TransferManager {
             this.update(key, {
                 state: "queued",
                 error: undefined,
-                phase: "Waiting to resume",
+                phase: t("Waiting to resume"),
             });
             void this.startNext();
         } else if (isServerImport(item)) {
             this.update(key, {
                 state: "uploading",
                 error: undefined,
-                phase: "Checking import status…",
+                phase: t("Checking import status…"),
             });
             if (this.remoteStarts.has(key)) await this.submitRemote(key);
             else if (item.remoteRequestId) await this.recoverRemote(key);
             else
                 throw new Error(
-                    "This import has no server job. Start a new import.",
+                    t("This import has no server job. Start a new import."),
                 );
         } else
             this.update(key, {
                 state: "awaiting_file",
                 error: undefined,
-                phase: "Choose the original file to resume",
+                phase: t("Choose the original file to resume"),
             });
     }
     async cancel(key: string) {
@@ -1573,7 +1574,7 @@ export class TransferManager {
         this.deviceRetryAttempts.delete(item.key);
         this.update(key, {
             state: "cancelling",
-            phase: "Cancelling and cleaning up",
+            phase: t("Cancelling and cleaning up"),
             error: undefined,
         });
         item.controller?.abort();
@@ -1594,7 +1595,7 @@ export class TransferManager {
                     if (item.uploadId) await api.cancelUpload(item.uploadId);
                     this.update(key, {
                         state: "cancelled",
-                        phase: "Cancelled",
+                        phase: t("Cancelled"),
                         file: undefined,
                     });
                 }
@@ -1607,7 +1608,7 @@ export class TransferManager {
                         state: "uploading",
                         stage: "backup_pending",
                         error: undefined,
-                        phase: "Securing your drive backup in Telegram",
+                        phase: t("Securing your drive backup in Telegram"),
                     });
                     void this.poll();
                     return;
@@ -1615,7 +1616,7 @@ export class TransferManager {
                 this.update(key, {
                     state: "cancelling",
                     error: errorMessage(error),
-                    phase: "Cancellation not yet confirmed. Try Again.",
+                    phase: t("Cancellation not yet confirmed. Try Again."),
                 });
                 throw error;
             } finally {
@@ -1678,7 +1679,7 @@ export class TransferManager {
     private async cancelItems(items: Transfer[]) {
         for (const item of items) {
             item.state = "cancelling";
-            item.phase = "Cancelling and cleaning up";
+            item.phase = t("Cancelling and cleaning up");
             item.controller?.abort();
         }
         this.publish();
@@ -1692,7 +1693,7 @@ export class TransferManager {
         }
         if (errors.length)
             throw new Error(
-                "Some cancellations are not confirmed. Check the affected files and try again.",
+                t("Some cancellations are not confirmed. Check the affected files and try again."),
             );
     }
     async cancelBatch(batchId: string) {
@@ -1851,7 +1852,7 @@ export class TransferManager {
         } catch (error) {
             if (error instanceof DOMException && error.name === "TimeoutError")
                 throw new ApiError(
-                    "TGDrive stopped confirming this upload. Try Again.",
+                    t("TGDrive stopped confirming this upload. Try Again."),
                     408,
                     "REQUEST_TIMEOUT",
                 );
@@ -1885,7 +1886,7 @@ export class TransferManager {
                         return;
                     }
                     if (!this.enabled || controller.signal.aborted)
-                        throw new DOMException("Upload paused", "AbortError");
+                        throw new DOMException(t("Upload paused"), "AbortError");
                     await this.receive(item, controller);
                 },
                 controller.signal,
@@ -1944,7 +1945,7 @@ export class TransferManager {
                 this.update(item.key, {
                     state: "queued",
                     stage: "retry_wait",
-                    phase: "Connection interrupted. Retrying automatically…",
+                    phase: t("Connection interrupted. Retrying automatically…"),
                     error: undefined,
                 });
             } else if (
@@ -1963,7 +1964,7 @@ export class TransferManager {
                 else this.stagingRetries.set(item.key, retryAt);
                 this.update(item.key, {
                     state: "queued",
-                    phase: "Waiting for server space",
+                    phase: t("Waiting for server space"),
                     stage: "retry_wait",
                     error: undefined,
                     ...(item.uploadId ? {} : { startedAt: undefined }),
@@ -1978,7 +1979,7 @@ export class TransferManager {
                         error.name === "AbortError"
                             ? "awaiting_file"
                             : "error",
-                    phase: "Upload paused",
+                    phase: t("Upload paused"),
                     error: errorMessage(error),
                 });
         } finally {
@@ -1994,7 +1995,7 @@ export class TransferManager {
         this.update(item.key, {
             state: "receiving",
             stage: "preparing",
-            phase: "Preparing device upload",
+            phase: t("Preparing device upload"),
             sentCurrent: undefined,
         });
         let snapshot: UploadSnapshot | undefined;
@@ -2020,7 +2021,7 @@ export class TransferManager {
             return;
         }
         if (controller.signal.aborted)
-            throw new DOMException("Upload paused", "AbortError");
+            throw new DOMException(t("Upload paused"), "AbortError");
         const id = item.uploadId!;
         // Creation already returns the authoritative, empty receipt. Rechecking it
         // with HEAD and GET adds two round trips to every small file unnecessarily.
@@ -2044,7 +2045,7 @@ export class TransferManager {
                     error.name === "TimeoutError"
                 )
                     throw new ApiError(
-                        "TGDrive did not confirm the upload position in time. Try Again.",
+                        t("TGDrive did not confirm the upload position in time. Try Again."),
                         408,
                         "REQUEST_TIMEOUT",
                     );
@@ -2056,8 +2057,8 @@ export class TransferManager {
                 expireSession(head.status);
                 throw new ApiError(
                     head.status === 404 || head.status === 410
-                        ? "This upload has expired. Cancel it and start a new upload."
-                        : "Could not check the upload position. Try Again.",
+                        ? t("This upload has expired. Cancel it and start a new upload.")
+                        : t("Could not check the upload position. Try Again."),
                     head.status,
                     "",
                     Math.max(0, Number(head.headers.get("Retry-After")) || 0),
@@ -2081,7 +2082,7 @@ export class TransferManager {
             !Number.isSafeInteger(length) ||
             length !== file.size
         )
-            throw new Error("The server returned an invalid upload position.");
+            throw new Error(t("The server returned an invalid upload position."));
         snapshot ??= await api.upload(id);
         if (item.jobId) return;
         // A prior PATCH can commit between HEAD and this inspection. Its newer
@@ -2093,14 +2094,14 @@ export class TransferManager {
             snapshot.offset > file.size ||
             snapshot.total_size !== file.size
         )
-            throw new Error("The server returned an invalid upload position.");
+            throw new Error(t("The server returned an invalid upload position."));
         offset = snapshot.offset;
         if (controller.signal.aborted)
-            throw new DOMException("Upload paused", "AbortError");
+            throw new DOMException(t("Upload paused"), "AbortError");
         if (offset) {
             this.update(item.key, {
                 state: "verifying",
-                phase: "Checking the original file before resuming",
+                phase: t("Checking the original file before resuming"),
                 current: offset,
                 total: file.size,
             });
@@ -2120,10 +2121,10 @@ export class TransferManager {
             chunkSize <= 0 ||
             chunkSize > 32 * 1024 * 1024
         )
-            throw new Error("The server returned an invalid chunk size.");
+            throw new Error(t("The server returned an invalid chunk size."));
         this.update(item.key, {
             state: "receiving",
-            phase: "Uploading from your device",
+            phase: t("Uploading from your device"),
             stage: "sending",
             current: offset,
             sentCurrent: offset,
@@ -2132,7 +2133,7 @@ export class TransferManager {
         });
         while (offset < file.size) {
             if (controller.signal.aborted)
-                throw new DOMException("Upload paused", "AbortError");
+                throw new DOMException(t("Upload paused"), "AbortError");
             const end = Math.min(offset + chunkSize, file.size);
             const expireSession = sessionExpiryHandler();
             const response = await this.sendDeviceChunk(
@@ -2160,7 +2161,7 @@ export class TransferManager {
                         ...(offset + sent >= file.size
                             ? {
                                   stage: "confirming",
-                                  phase: "Sent from device. Waiting for server confirmation",
+                                  phase: t("Sent from device. Waiting for server confirmation"),
                               }
                             : {}),
                     });
@@ -2182,10 +2183,10 @@ export class TransferManager {
                 throw new ApiError(
                     detail ||
                         (response.status === 409
-                            ? "The upload position changed. Retry to safely resume."
+                            ? t("The upload position changed. Retry to safely resume.")
                             : response.status === 507
-                              ? "Temporary Storage is full. Free space or cancel a transfer, then retry."
-                              : "Sending this file was interrupted. Retry to resume."),
+                              ? t("Temporary Storage is full. Free space or cancel a transfer, then retry.")
+                              : t("Sending this file was interrupted. Retry to resume.")),
                     response.status,
                     code,
                     Math.max(
@@ -2197,16 +2198,16 @@ export class TransferManager {
             const nextOffset = Number(response.headers.get("Upload-Offset"));
             if (nextOffset !== end)
                 throw new Error(
-                    "The server did not confirm this file chunk. Retry to check the upload position.",
+                    t("The server did not confirm this file chunk. Retry to check the upload position."),
                 );
             offset = nextOffset;
             this.deviceRetryAttempts.delete(item.key);
             this.update(item.key, { current: offset, sentCurrent: offset });
         }
         if (controller.signal.aborted)
-            throw new DOMException("Upload paused", "AbortError");
+            throw new DOMException(t("Upload paused"), "AbortError");
         this.update(item.key, {
-            phase: "Receipt complete. Preparing Telegram upload",
+            phase: t("Receipt complete. Preparing Telegram upload"),
             stage: "confirming",
         });
         // All payload bytes are acknowledged. Let another file send while receipt
@@ -2232,7 +2233,7 @@ export class TransferManager {
                 this.completionQueue = this.completionQueue.filter(
                     (entry) => entry !== start,
                 );
-                reject(new DOMException("Upload paused", "AbortError"));
+                reject(new DOMException(t("Upload paused"), "AbortError"));
             };
             const start = () => {
                 if (!waiting) return;
@@ -2282,7 +2283,7 @@ export class TransferManager {
             this.update(item.key, {
                 jobId: result.id,
                 state: "uploading",
-                phase: "Queued for Telegram",
+                phase: t("Queued for Telegram"),
                 current: 0,
                 total: item.size,
                 file: undefined,
@@ -2373,9 +2374,9 @@ export class TransferManager {
                 if (!item) {
                     item = {
                         key: crypto.randomUUID(),
-                        name: job.name || "Server transfer",
+                        name: job.name || t("Server transfer"),
                         batchId: "server:" + job.id,
-                        batchName: job.name || "Server transfer",
+                        batchName: job.name || t("Server transfer"),
                         batchCreatedAt: job.created_at
                             ? job.created_at * 1000
                             : Date.now(),
@@ -2384,7 +2385,7 @@ export class TransferManager {
                         destination: job.destination || "/",
                         jobId: job.id,
                         state: "uploading",
-                        phase: "Queued",
+                        phase: t("Queued"),
                         current: 0,
                         total: job.total,
                     };
@@ -2447,12 +2448,12 @@ export class TransferManager {
                 this.deletionJobs.some(
                     (job) => !deletionTerminal.has(job.status),
                 )
-                    ? "Could not check deletion progress. Retrying automatically…"
+                    ? t("Could not check deletion progress. Retrying automatically…")
                     : "",
             );
             for (const item of this.items)
                 if (item.jobId && !terminal.has(item.state))
-                    item.error = "Progress connection lost. Trying again…";
+                    item.error = t("Progress connection lost. Trying again…");
             this.publish(false);
         } finally {
             if (generation !== this.pollGeneration) return;

@@ -1,4 +1,5 @@
 import { itemPath, type DriveItem } from "../../shared/types";
+import { t } from "../../shared/i18n";
 
 export const MAX_THUMBNAIL_BYTES = 128 * 1024;
 export const THUMBNAIL_CONCURRENCY = 2;
@@ -65,7 +66,7 @@ function limited<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
         const cancelled = () => {
             const index = queue.indexOf(start);
             if (index >= 0) queue.splice(index, 1);
-            reject(new DOMException("Thumbnail cancelled", "AbortError"));
+            reject(new DOMException(t("Thumbnail cancelled"), "AbortError"));
         };
         const start = () => {
             signal.removeEventListener("abort", cancelled);
@@ -88,7 +89,7 @@ function limited<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
         if (queue.length >= THUMBNAIL_PENDING) {
             reject(
                 new DOMException(
-                    "Thumbnail queue is busy",
+                    t("Thumbnail queue is busy"),
                     "QuotaExceededError",
                 ),
             );

@@ -26,15 +26,16 @@ import {
     type PreviewDescriptor,
 } from "../../shared/types";
 import { FileIcon, Spinner } from "../../shared/components";
+import { t, useLanguage } from "../../shared/i18n";
 
 function ViewerUnavailable() {
+    useLanguage();
     return (
         <div className="empty-state">
             <AlertCircle size={34} />
-            <h3>Viewer could not load</h3>
+            <h3>{t("Viewer could not load")}</h3>
             <p>
-                Check your connection and reload the viewer, or download the
-                original.
+                {t("Check your connection and reload the viewer, or download the original.")}
             </p>
             <button
                 className="secondary-button"
@@ -132,7 +133,7 @@ export async function loadPreview(
     } catch (error) {
         if (error instanceof PreviewLimitError)
             throw new Error(
-                "This preview is too large to display. Download the original instead.",
+                t("This preview is too large to display. Download the original instead."),
             );
         throw error;
     }
@@ -141,14 +142,14 @@ export async function loadPreview(
         data = JSON.parse(content);
     } catch {
         throw new Error(
-            "The server returned an unreadable preview. Try Again.",
+            t("The server returned an unreadable preview. Try Again."),
         );
     }
     if (!response.ok) {
         throw new Error(
             typeof data?.detail === "string"
                 ? data.detail
-                : "This preview could not be loaded. Try Again.",
+                : t("This preview could not be loaded. Try Again."),
         );
     }
     if (
@@ -166,7 +167,7 @@ export async function loadPreview(
             (typeof data.text !== "string" || data.text.length > 262144))
     )
         throw new Error(
-            "The server returned an invalid preview. Download the original instead.",
+            t("The server returned an invalid preview. Download the original instead."),
         );
     return data;
 }
@@ -220,6 +221,7 @@ export default function Preview({
     auth: string;
     onClose?: () => void;
 }) {
+    useLanguage();
     const nativeKind = nativePreviewKind(item.name);
     const path = itemPath(item);
     const viewer = useRef<HTMLDialogElement>(null);
@@ -276,14 +278,14 @@ export default function Preview({
                 await document.exitFullscreen();
             else if (kind === "video" && !target)
                 setFullscreenError(
-                    "The video player is still loading. Try fullscreen again in a moment.",
+                    t("The video player is still loading. Try fullscreen again in a moment."),
                 );
             else if (document.fullscreenEnabled && target?.requestFullscreen) {
                 await target.requestFullscreen();
                 if (kind === "video") target.focus({ preventScroll: true });
             } else
                 setFullscreenError(
-                    "Fullscreen is not available in this browser.",
+                    t("Fullscreen is not available in this browser."),
                 );
         } catch {
             setFullscreenError(
@@ -499,18 +501,18 @@ export default function Preview({
         ? item.name.slice(item.name.lastIndexOf(".") + 1)
         : "";
     const fileType = /^[a-z0-9]{1,12}$/i.test(suffix)
-        ? suffix.toUpperCase() + " file"
-        : "File";
+        ? suffix.toUpperCase() + t(" file")
+        : t("File");
     const queue = fileStatus?.queue;
     const waiting =
         fileStatus?.phase === "waiting_for_telegram" ||
         (queue != null && queue.position > 0);
     const waitMessage = waiting
-        ? "Waiting for Telegram capacity"
+        ? t("Waiting for Telegram capacity")
         : fileStatus?.phase === "checking_file"
-          ? "Checking file…"
+          ? t("Checking file…")
           : fileStatus?.phase === "receiving"
-            ? "Receiving file…"
+            ? t("Receiving file…")
             : null;
     return (
         <dialog
@@ -553,10 +555,10 @@ export default function Preview({
                         className="preview-toolbar-toggle"
                         type="button"
                         aria-label={
-                            toolbarCollapsed ? "Show Toolbar" : "Hide Toolbar"
+                            toolbarCollapsed ? t("Show Toolbar") : t("Hide Toolbar")
                         }
                         title={
-                            toolbarCollapsed ? "Show Toolbar" : "Hide Toolbar"
+                            toolbarCollapsed ? t("Show Toolbar") : t("Hide Toolbar")
                         }
                         aria-controls="preview-header"
                         aria-expanded={!toolbarCollapsed}
@@ -588,7 +590,7 @@ export default function Preview({
                         <button
                             className="preview-close icon-button"
                             type="button"
-                            aria-label="Close Preview"
+                            aria-label={t("Close Preview")}
                             onClick={onClose}
                         >
                             {details ? <X size={21} /> : <ArrowLeft size={22} />}
@@ -616,13 +618,13 @@ export default function Preview({
                                 className="icon-button preview-fullscreen"
                                 aria-label={
                                     fullscreen
-                                        ? "Exit Fullscreen"
-                                        : "Enter Fullscreen"
+                                        ? t("Exit Fullscreen")
+                                        : t("Enter Fullscreen")
                                 }
                                 title={
                                     fullscreen
-                                        ? "Exit Fullscreen"
-                                        : "Enter Fullscreen"
+                                        ? t("Exit Fullscreen")
+                                        : t("Enter Fullscreen")
                                 }
                                 onClick={() => void toggleFullscreen()}
                             >
@@ -636,11 +638,11 @@ export default function Preview({
                                 className="preview-download"
                                 href={fileUrl(path, auth, true)}
                                 download={item.name}
-                                aria-label="Download Original"
-                                title="Download Original"
+                                aria-label={t("Download Original")}
+                                title={t("Download Original")}
                             >
                                 <Download size={19} />
-                                <span>Download</span>
+                                <span>{t("Download")}</span>
                             </a>
                         </>
                     )}
@@ -654,9 +656,9 @@ export default function Preview({
                     <p className="preview-limit" role="status">
                         {waitMessage}
                         {waiting && queue?.estimated_wait_seconds != null
-                            ? " · About " +
+                            ? t(" · About ") +
                               Math.ceil(queue.estimated_wait_seconds) +
-                              " seconds"
+                              t(" seconds")
                             : ""}
                     </p>
                 )}
@@ -677,22 +679,22 @@ export default function Preview({
                         ) : (
                             <p id="file-details-reason">
                                 {descriptor?.reason ||
-                                    "Download this file to open it on your device."}
+                                    t("Download this file to open it on your device.")}
                             </p>
                         )}
                         <dl className="file-details-metadata">
                             <div>
-                                <dt>Type</dt>
+                                <dt>{t("Type")}</dt>
                                 <dd>{fileType}</dd>
                             </div>
                             <div>
-                                <dt>Size</dt>
+                                <dt>{t("Size")}</dt>
                                 <dd>
                                     {formatBytes(descriptor?.size ?? item.size)}
                                 </dd>
                             </div>
                             <div>
-                                <dt>Added</dt>
+                                <dt>{t("Added")}</dt>
                                 <dd>{formatDate(item.upload_date)}</dd>
                             </div>
                         </dl>
@@ -700,7 +702,7 @@ export default function Preview({
                             className="primary-button file-details-download"
                             href={fileUrl(path, auth, true)}
                             download={item.name}
-                            aria-label="Download Original"
+                            aria-label={t("Download Original")}
                         >
                             <Download size={19} /> Download File
                         </a>
@@ -712,7 +714,7 @@ export default function Preview({
                                 className="preview-quality"
                                 hidden={fullscreen && toolbarCollapsed}
                             >
-                                Preview Quality
+                                {t("Preview Quality")}
                                 <select
                                     value={quality}
                                     onChange={(event) => {
@@ -720,7 +722,7 @@ export default function Preview({
                                         setQuality(event.target.value);
                                     }}
                                 >
-                                    <option value="original">Original</option>
+                                    <option value="original">{t("Original")}</option>
                                     {variants.map((value) => (
                                         <option key={value.id} value={value.id}>
                                             {value.label}
@@ -756,8 +758,7 @@ export default function Preview({
                                             setAttempt((value) => value + 1)
                                         }
                                     >
-                                        <RefreshCw size={16} /> Try Preview
-                                        Again
+                                        <RefreshCw size={16} /> {t("Try Preview Again")}
                                     </button>
                                 </div>
                             ) : failed ? (
@@ -770,19 +771,19 @@ export default function Preview({
                                     )}
                                     <h3>
                                         {mediaFailure === "checking"
-                                            ? "Checking preview…"
+                                            ? t("Checking preview…")
                                             : mediaFailure
-                                              ? "Telegram is busy"
-                                              : "Preview Unavailable"}
+                                              ? t("Telegram is busy")
+                                              : t("Preview Unavailable")}
                                     </h3>
                                     <p role={mediaFailure ? "status" : undefined}>
                                         {mediaFailure === "checking"
-                                            ? "Checking whether Telegram is temporarily busy."
+                                            ? t("Checking whether Telegram is temporarily busy.")
                                             : mediaFailure === "retrying"
-                                              ? "Waiting for Telegram capacity. This preview will retry automatically."
+                                              ? t("Waiting for Telegram capacity. This preview will retry automatically.")
                                               : mediaFailure === "busy"
                                                 ? "Telegram's waiting queue is full. Try again in a moment."
-                                                : "This file could not be played or displayed by your browser. Download the original to open it on your device."}
+                                                : t("This file could not be played or displayed by your browser. Download the original to open it on your device.")}
                                     </p>
                                     {mediaFailure !== "checking" &&
                                         mediaFailure !== "retrying" && (
@@ -798,7 +799,7 @@ export default function Preview({
                                                 }}
                                             >
                                                 <RefreshCw size={16} /> Try
-                                                Preview Again
+                                                {t("Preview Again")}
                                             </button>
                                         )}
                                 </div>
@@ -843,7 +844,7 @@ export default function Preview({
                                     <div className="preview-document-toolbar">
                                         <span>
                                             {descriptor.language ||
-                                                "Plain Text"}{" "}
+                                                t("Plain Text")}{" "}
                                             · Read-only
                                         </span>
                                         <label>
@@ -856,7 +857,7 @@ export default function Preview({
                                                     )
                                                 }
                                             />{" "}
-                                            Wrap Lines
+                                            {t("Wrap Lines")}
                                         </label>
                                     </div>
                                     {descriptor.truncated && (
@@ -864,14 +865,13 @@ export default function Preview({
                                             className="preview-limit"
                                             role="status"
                                         >
-                                            Showing the first 256 KB. Download
-                                            the original for the complete file.
+                                            {t("Showing the first 256 KB. Download the original for the complete file.")}
                                         </p>
                                     )}
                                     <pre
                                         className={wrap ? "wrap-lines" : ""}
                                         tabIndex={0}
-                                        aria-label={"Contents of " + item.name}
+                                        aria-label={t("Contents of ") + item.name}
                                     >
                                         <code>
                                             {displayText(
@@ -923,10 +923,10 @@ export default function Preview({
                             ) : (
                                 <div className="empty-state">
                                     <FileIcon name={item.name} />
-                                    <h3>No Preview for This File</h3>
+                                    <h3>{t("No Preview for This File")}</h3>
                                     <p>
                                         {descriptor?.reason ||
-                                            "Download the original to open this format on your device."}
+                                            t("Download the original to open this format on your device.")}
                                     </p>
                                 </div>
                             )}

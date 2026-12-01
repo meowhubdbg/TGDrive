@@ -5,6 +5,7 @@ import { transfers } from "./transfers";
 import { errorMessage } from "../../shared/api";
 import type { Job } from "../../shared/types";
 import "./DeletionNotice.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 const failedStates = new Set(["error", "failed", "interrupted"]);
 const terminalStates = new Set(["completed", "cancelled", ...failedStates]);
@@ -19,38 +20,38 @@ export default function DeletionNotice({
     completed: number;
     progressError: string;
 }) {
+    useLanguage();
     const active = jobs.filter((job) => !terminalStates.has(job.status));
     const failed = jobs.filter((job) => failedStates.has(job.status));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     if (!active.length && !failed.length) return null;
     return (
-        <section className="deletion-notice" aria-label="File Deletion">
+        <section className="deletion-notice" aria-label={t("File Deletion")}>
             <div className="deletion-summary" role="status" aria-live="polite">
                 {active.length ? <Spinner /> : <Trash2 size={18} />}
                 <span>
                     {active.length
-                        ? "Deleting " +
+                        ? t("Deleting ") +
                           active.length +
-                          (active.length === 1 ? " item…" : " items…")
+                          (active.length === 1 ? t(" item…") : t(" items…"))
                         : failed.length +
                           (failed.length === 1
-                              ? " item could not be deleted."
-                              : " items could not be deleted.")}
+                              ? t(" item could not be deleted.")
+                              : t(" items could not be deleted."))}
                 </span>
             </div>
             {active.length > 0 && (
                 <p className="deletion-progress-detail">
-                    {completed > 0 ? completed + " completed. " : ""}
+                    {completed > 0 ? completed + t(" completed. ") : ""}
                     {active.some((job) => job.phase === "checking_backup")
-                        ? "Checking backup protection before deletion. "
+                        ? t("Checking backup protection before deletion. ")
                         : active.some(
                                 (job) => job.phase === "waiting_for_uploads",
                             )
-                          ? "Waiting for uploads into these items to stop. "
+                          ? t("Waiting for uploads into these items to stop. ")
                           : ""}
-                    Items are hidden while deletion continues in the background.
-                    You can close this tab.
+                    {t("Items are hidden while deletion continues in the background. You can close this tab.")}
                 </p>
             )}
             {progressError && <p role="alert">{progressError}</p>}
@@ -58,15 +59,14 @@ export default function DeletionNotice({
                 <details className="deletion-errors">
                     <summary>View Failed Items ({failed.length})</summary>
                     <p>
-                        These items are back in Trash. You can retry their
-                        deletion.
+                        {t("These items are back in Trash. You can retry their deletion.")}
                     </p>
                     <ul>
                         {failed.map((job) => (
                             <li key={job.id}>
-                                <strong>{job.name || "Item"}</strong>:{" "}
+                                <strong>{job.name || t("Item")}</strong>:{" "}
                                 {job.error ||
-                                    "TGDrive could not remove this item."}
+                                    t("TGDrive could not remove this item.")}
                             </li>
                         ))}
                     </ul>
@@ -89,7 +89,7 @@ export default function DeletionNotice({
                         }}
                     >
                         {busy ? <Spinner /> : <RefreshCw size={16} />} Retry
-                        Failed deletions
+                        {t("Failed deletions")}
                     </button>
                     {error && <p role="alert">{error}</p>}
                 </details>

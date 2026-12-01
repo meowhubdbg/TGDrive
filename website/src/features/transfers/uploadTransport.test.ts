@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendUploadChunk } from "./uploadTransport";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 class MockXHR {
     static latest: MockXHR;

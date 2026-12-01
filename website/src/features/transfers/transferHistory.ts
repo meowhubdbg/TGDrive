@@ -4,6 +4,7 @@ import { fromJob, type Transfer } from "./transfers";
 import { api, type TransferHistoryContext } from "../../shared/api";
 import { isArchiveTransfer } from "./transferTasks";
 import type { TransferTaskHistoryPage } from "../../shared/types";
+import { t } from "../../shared/i18n";
 
 export const TRANSFER_TASK_PAGE_SIZE = 20;
 
@@ -41,18 +42,18 @@ export function mergeHistory(
         if (job.kind === "delete") continue;
         records.set(job.id, {
             key: "history:" + job.id,
-            name: job.name || "Transfer",
+            name: job.name || t("Transfer"),
             size: job.total || 0,
             total: job.total || 0,
             current: 0,
             lastModified: 0,
             destination: job.destination || "/",
             batchId: "history:" + job.id,
-            batchName: job.name || "Transfer",
+            batchName: job.name || t("Transfer"),
             batchCreatedAt: job.created_at ? job.created_at * 1000 : undefined,
             jobId: job.id,
             state: "uploading",
-            phase: "Loading transfer",
+            phase: t("Loading transfer"),
             ...fromJob(job),
             historyOnly: true,
         });
@@ -109,7 +110,7 @@ export function mergeHistory(
         .filter((item) => matching.has(item.key))
         .map((item) =>
             item.state === "completed" && !isArchiveTransfer(item)
-                ? { ...item, phase: "Upload completed" }
+                ? { ...item, phase: t("Upload completed") }
                 : item,
         );
 }

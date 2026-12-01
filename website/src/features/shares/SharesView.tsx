@@ -20,6 +20,7 @@ import {
 import { FileIcon, Spinner, ErrorNotice, Modal } from "../../shared/components";
 import { embedUrl } from "./embedLinks";
 import "./SharesView.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export function shareExpired(share: Share) {
     return (
@@ -32,10 +33,10 @@ export function shareExpired(share: Share) {
     );
 }
 export function shareCopyIssue(share: Share) {
-    if (!share.id) return "Refresh Shared Links before managing this entry.";
-    if (shareExpired(share)) return "This link has expired.";
+    if (!share.id) return t("Refresh Shared Links before managing this entry.");
+    if (shareExpired(share)) return t("This link has expired.");
     if (!share.copyable)
-        return "Original link is unavailable; existing copies still work.";
+        return t("Original link is unavailable; existing copies still work.");
     return "";
 }
 function createdTime(share: Share) {
@@ -50,15 +51,15 @@ function createdTime(share: Share) {
 }
 function expiryDescription(share: Share) {
     return share.expires_at == null
-        ? "No expiry"
-        : `${shareExpired(share) ? "Expired" : "Expires"} ${formatTimestamp(share.expires_at)}`;
+        ? t("No expiry")
+        : `${shareExpired(share) ? t("Expired") : t("Expires")} ${formatTimestamp(share.expires_at)}`;
 }
 function shareDescription(share: Share) {
     return [
-        share.name || "Shared Item",
+        share.name || t("Shared Item"),
         share.label,
         expiryDescription(share),
-        "Created " + formatTimestamp(share.created_at),
+        t("Created ") + formatTimestamp(share.created_at),
     ]
         .filter(Boolean)
         .join(". ");
@@ -89,6 +90,7 @@ export default function SharesView({
     onNotice?: (message: string, error?: boolean) => void;
     query?: string;
 }) {
+    useLanguage();
     const [shares, setShares] = useState<Share[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -174,14 +176,14 @@ export default function SharesView({
             } finally {
                 manualPending.current = false;
             }
-        }, "Shared links refreshed.");
+        }, t("Shared links refreshed."));
     useEffect(() => {
         if (!copied) return;
         const timer = setTimeout(() => setCopied(""), 2500);
         return () => clearTimeout(timer);
     }, [copied]);
     const matching = shares.filter((share) =>
-        ((share.name || "Shared Item") + " " + (share.label || ""))
+        ((share.name || t("Shared Item")) + " " + (share.label || ""))
             .normalize("NFC")
             .toLocaleLowerCase()
             .includes(query.normalize("NFC").toLocaleLowerCase()),
@@ -200,7 +202,7 @@ export default function SharesView({
     const revoke = async (share: Share) => {
         if (busy) return;
         if (!share.id) {
-            onError("Refresh Shared Links before managing this entry.");
+            onError(t("Refresh Shared Links before managing this entry."));
             return;
         }
         setBusy({ id: share.id, action: "revoke" });
@@ -246,14 +248,14 @@ export default function SharesView({
         try {
             if (!share.id)
                 throw new Error(
-                    "Refresh Shared Links before managing this entry.",
+                    t("Refresh Shared Links before managing this entry."),
                 );
             const latest = (await api.shares()).shares.find(
                 (row) => row.id === share.id,
             );
             if (!latest)
                 throw new Error(
-                    "This shared item is no longer available. Refresh the list.",
+                    t("This shared item is no longer available. Refresh the list."),
                 );
             onLocate(latest);
         } catch (cause) {
@@ -269,7 +271,7 @@ export default function SharesView({
                 <div
                     className="shares-filters"
                     role="group"
-                    aria-label="Filter Shared Links"
+                    aria-label={t("Filter Shared Links")}
                 >
                     {(["active", "expired", "all"] as const).map((value) => (
                         <button
@@ -280,9 +282,9 @@ export default function SharesView({
                         >
                             {
                                 {
-                                    active: "Active",
-                                    expired: "Expired",
-                                    all: "All",
+                                    active: t("Active"),
+                                    expired: t("Expired"),
+                                    all: t("All"),
                                 }[value]
                             }
                             <span>
@@ -297,8 +299,8 @@ export default function SharesView({
                 </div>
                 <button
                     className="icon-button"
-                    aria-label="Refresh Shared Links"
-                    title="Refresh"
+                    aria-label={t("Refresh Shared Links")}
+                    title={t("Refresh")}
                     disabled={loading || refreshing}
                     onClick={() => void refreshShares()}
                 >
@@ -326,32 +328,32 @@ export default function SharesView({
                     <Link size={36} />
                     <h2>
                         {query
-                            ? "No Matching Shared Links"
+                            ? t("No Matching Shared Links")
                             : filter === "expired"
-                              ? "No Expired Links"
+                              ? t("No Expired Links")
                               : filter === "all"
-                                ? "No Shared Links"
-                                : "No Active Shared Links"}
+                                ? t("No Shared Links")
+                                : t("No Active Shared Links")}
                     </h2>
                     <p>
                         {query
-                            ? "Try another name or clear the search."
+                            ? t("Try another name or clear the search.")
                             : filter === "expired"
-                              ? "Links that reach their expiry date will appear here."
-                              : "Use an item’s Share Link action in My Files to share it."}
+                              ? t("Links that reach their expiry date will appear here.")
+                              : t("Use an item’s Share Link action in My Files to share it.")}
                     </p>
                 </div>
             ) : (
                 <>
                     <div className="share-columns" aria-hidden="true">
-                        <span>Shared item</span>
-                        <span>Link dates</span>
-                        <span>Actions</span>
+                        <span>{t("Shared item")}</span>
+                        <span>{t("Link dates")}</span>
+                        <span>{t("Actions")}</span>
                     </div>
-                    <ul className="shares-rows" aria-label="Shared Links">
+                    <ul className="shares-rows" aria-label={t("Shared Links")}>
                         {visible.map((share) => {
                             const ended = shareExpired(share);
-                            const name = share.name || "Shared Item";
+                            const name = share.name || t("Shared Item");
                             const copyIssue = shareCopyIssue(share);
                             const revoking =
                                 busy?.id === share.id &&
@@ -401,7 +403,7 @@ export default function SharesView({
                                             title={[
                                                 share.label,
                                                 share.folder_label ||
-                                                    "My Files",
+                                                    t("My Files"),
                                             ]
                                                 .filter(Boolean)
                                                 .join(" · ")}
@@ -414,7 +416,7 @@ export default function SharesView({
                                                     {" · "}
                                                 </>
                                             )}
-                                            {share.folder_label || "My Files"}
+                                            {share.folder_label || t("My Files")}
                                         </span>
                                         <span
                                             className="sr-only"
@@ -440,12 +442,12 @@ export default function SharesView({
                                                             : undefined
                                                     }
                                                     tabIndex={0}
-                                                    aria-label={`${ended ? "Expired" : "Expires"} ${formatTimestamp(share.expires_at)}`}
+                                                    aria-label={`${ended ? t("Expired") : t("Expires")} ${formatTimestamp(share.expires_at)}`}
                                                 >
                                                     <span className="share-expiry-label">
                                                         {ended
-                                                            ? "Expired"
-                                                            : "Expires"}
+                                                            ? t("Expired")
+                                                            : t("Expires")}
                                                     </span>
                                                     {formatDate(
                                                         share.expires_at,
@@ -460,14 +462,14 @@ export default function SharesView({
                                                     </span>
                                                 </time>
                                             ) : (
-                                                "No expiry"
+                                                t("No expiry")
                                             )}
                                         </div>
                                         <time
                                             className="share-created"
                                             dateTime={share.created_at}
                                             title={
-                                                "Created " +
+                                                t("Created ") +
                                                 formatTimestamp(
                                                     share.created_at,
                                                 )
@@ -488,15 +490,15 @@ export default function SharesView({
                                                     (embed ? "embed:" : "") +
                                                         share.id;
                                             const linkName = embed
-                                                ? "embed link"
+                                                ? t("embed link")
                                                 : "link";
                                             const copyTitle = copying
-                                                ? "Copying " + linkName
+                                                ? t("Copying ") + linkName
                                                 : wasCopied
                                                   ? (embed
-                                                        ? "Embed link"
-                                                        : "Link") + " copied"
-                                                  : "Copy " + linkName;
+                                                        ? t("Embed link")
+                                                        : t("Link")) + t(" copied")
+                                                  : t("Copy ") + linkName;
                                             return (
                                                 <span
                                                     key={linkName}
@@ -520,7 +522,7 @@ export default function SharesView({
                                                     }
                                                     aria-label={
                                                         copyIssue
-                                                            ? `Copy ${linkName} unavailable for ${share.label || name}. ${copyIssue}`
+                                                            ? `${t("Copy ")}${linkName}${t(" unavailable for ")}${share.label || name}. ${copyIssue}`
                                                             : undefined
                                                     }
                                                     aria-describedby={
@@ -607,11 +609,11 @@ export default function SharesView({
                                             <button
                                                 className="icon-button"
                                                 disabled={!!busy}
-                                                title="Edit link"
+                                                title={t("Edit link")}
                                                 aria-label={
-                                                    "Edit link " +
+                                                    t("Edit link ") +
                                                     (share.label ||
-                                                        "for " + name)
+                                                        t("for ") + name)
                                                 }
                                                 aria-describedby={detailsId}
                                                 onClick={() =>
@@ -626,9 +628,9 @@ export default function SharesView({
                                         )}
                                         <button
                                             className="icon-button share-locate"
-                                            title="Show in folder"
+                                            title={t("Show in folder")}
                                             aria-label={
-                                                "Show " + name + " in folder"
+                                                t("Show {name} in folder", { name })
                                             }
                                             aria-describedby={detailsId}
                                             onClick={() => void locate(share)}
@@ -644,13 +646,13 @@ export default function SharesView({
                                             aria-busy={revoking}
                                             title={
                                                 ended
-                                                    ? "Remove expired link"
-                                                    : "Revoke link"
+                                                    ? t("Remove expired link")
+                                                    : t("Revoke link")
                                             }
                                             aria-label={
                                                 (ended
-                                                    ? "Remove Expired Link for "
-                                                    : "Revoke Link for ") + name
+                                                    ? t("Remove Expired Link for ")
+                                                    : t("Revoke Link for ")) + name
                                             }
                                             aria-describedby={detailsId}
                                             onClick={() => (
@@ -676,12 +678,15 @@ export default function SharesView({
             )}
             <span className="sr-only" role="status">
                 {busy?.action === "copy" || busy?.action === "embed"
-                    ? "Copying " +
-                      (busy.action === "embed" ? "embed" : "share") +
-                      " link"
+                    ? t("Copying {kind} link", {
+                        kind:
+                            busy.action === "embed"
+                                ? t("embed")
+                                : t("share"),
+                    })
                     : copiedShare
-                      ? (copied.startsWith("embed:") ? "Embed" : "Share") +
-                        " link copied. " +
+                      ? (copied.startsWith("embed:") ? t("Embed") : t("Share")) +
+                        t(" link copied. ") +
                         shareDescription(copiedShare)
                       : ""}
             </span>
@@ -689,8 +694,8 @@ export default function SharesView({
                 <Modal
                     title={
                         shareExpired(confirm)
-                            ? "Remove Expired Link?"
-                            : "Revoke This Link?"
+                            ? t("Remove Expired Link?")
+                            : t("Revoke This Link?")
                     }
                     onClose={() => {
                         if (!busy) setConfirm(null);
@@ -699,9 +704,9 @@ export default function SharesView({
                     <ShareIdentity share={confirm} />
                     <p>
                         {shareExpired(confirm)
-                            ? "Remove this expired entry from Shared Links."
-                            : "People with this link will lose access."}{" "}
-                        Other links are unaffected.
+                            ? t("Remove this expired entry from Shared Links.")
+                            : t("People with this link will lose access.")}{" "}
+                        {t("Other links are unaffected.")}
                     </p>
                     <ErrorNotice message={revokeError} />
                     <div className="dialog-actions">
@@ -723,8 +728,8 @@ export default function SharesView({
                                 <X size={16} aria-hidden="true" />
                             )}
                             {shareExpired(confirm)
-                                ? "Remove Entry"
-                                : "Revoke Link"}
+                                ? t("Remove Entry")
+                                : t("Revoke Link")}
                         </button>
                     </div>
                 </Modal>
@@ -742,13 +747,13 @@ export default function SharesView({
             {manualLink && (
                 <Modal
                     title={
-                        manualLink.embed ? "Copy Embed Link" : "Copy Share Link"
+                        manualLink.embed ? t("Copy Embed Link") : t("Copy Share Link")
                     }
                     onClose={() => setManualLink(null)}
                 >
-                    <p>Select and copy the link below.</p>
+                    <p>{t("Select and copy the link below.")}</p>
                     <label htmlFor="existing-share-url">
-                        {manualLink.embed ? "Embed Link" : "Share Link"}
+                        {manualLink.embed ? t("Embed Link") : t("Share Link")}
                     </label>
                     <input
                         id="existing-share-url"
@@ -771,12 +776,13 @@ export default function SharesView({
 }
 
 function ShareIdentity({ share }: { share: Share }) {
+    useLanguage();
     return (
         <div className="share-dialog-identity">
-            <strong>{share.name || "Shared Item"}</strong>
+            <strong>{share.name || t("Shared Item")}</strong>
             {share.label && <span>{share.label}</span>}
             <span>{expiryDescription(share)}</span>
-            <span>Created {formatTimestamp(share.created_at)}</span>
+            <span>{t("Created ")}{formatTimestamp(share.created_at)}</span>
         </div>
     );
 }
@@ -790,6 +796,7 @@ function EditShare({
     onClose: () => void;
     onSaved: () => void;
 }) {
+    useLanguage();
     const [label, setLabel] = useState(share.label || "");
     const date = share.expires_at
         ? new Date(
@@ -832,7 +839,7 @@ function EditShare({
     };
     return (
         <Modal
-            title="Edit share link"
+            title={t("Edit share link")}
             onClose={() => {
                 if (!busy) onClose();
             }}
@@ -844,7 +851,7 @@ function EditShare({
                 }}
             >
                 <ShareIdentity share={share} />
-                <label htmlFor="edit-share-label">Link label</label>
+                <label htmlFor="edit-share-label">{t("Link label")}</label>
                 <input
                     id="edit-share-label"
                     maxLength={80}
@@ -857,12 +864,12 @@ function EditShare({
                         checked={never}
                         onChange={(event) => setNever(event.target.checked)}
                     />
-                    No expiry
+                    {t("No expiry")}
                 </label>
                 {!never && (
                     <>
                         <label htmlFor="edit-share-expiry">
-                            Expiry date and time
+                            {t("Expiry date and time")}
                         </label>
                         <input
                             id="edit-share-expiry"
@@ -874,8 +881,7 @@ function EditShare({
                     </>
                 )}
                 <p className="muted">
-                    Changes apply only to this link. Anyone with the link can
-                    use it.
+                    {t("Changes apply only to this link. Anyone with the link can use it.")}
                 </p>
                 <ErrorNotice message={error} />
                 <div className="dialog-actions">

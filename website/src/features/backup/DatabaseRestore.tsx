@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from "../../shared/api";
 import { ErrorNotice, Spinner } from "../../shared/components";
 import { formatBytes } from "../../shared/types";
 import "./DatabaseRestore.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export const MAX_DATABASE_ARCHIVE_BYTES = 1024 ** 3;
 export type DatabaseRestoreState =
@@ -24,11 +25,11 @@ class DatabaseRestoreError extends ApiError {
 export function validateDatabaseArchive(file: Pick<File, "name" | "size">) {
     if (!file.name.toLowerCase().endsWith(".tgdb"))
         throw new Error(
-            "Choose the encrypted .tgdb database archive from your private channel.",
+            t("Choose the encrypted .tgdb database archive from your private channel."),
         );
     if (file.size === 0 || file.size > MAX_DATABASE_ARCHIVE_BYTES)
         throw new Error(
-            "Choose a nonempty database archive no larger than 1 GiB.",
+            t("Choose a nonempty database archive no larger than 1 GiB."),
         );
 }
 
@@ -36,7 +37,7 @@ export function databaseRecoveryKey(value: string) {
     const key = value.trim();
     if (!/^[a-fA-F0-9]{64}$/.test(key))
         throw new Error(
-            "Enter the 64-character hexadecimal MONGODB_BACKUP_KEY saved with this archive.",
+            t("Enter the 64-character hexadecimal MONGODB_BACKUP_KEY saved with this archive."),
         );
     return key;
 }
@@ -109,8 +110,8 @@ export function uploadDatabaseArchive(
                     : typeof data.error === "string"
                       ? data.error
                       : xhr.status === 401
-                        ? "Your session expired. Sign in again before restoring the database."
-                        : "TGDrive could not confirm this restore. Check the deployment logs and the database before trying again.";
+                        ? t("Your session expired. Sign in again before restoring the database.")
+                        : t("TGDrive could not confirm this restore. Check the deployment logs and the database before trying again.");
             fail(
                 new DatabaseRestoreError(
                     detail,
@@ -126,7 +127,7 @@ export function uploadDatabaseArchive(
         const disconnected = () =>
             fail(
                 new DatabaseRestoreError(
-                    "The restore response was interrupted. The database may already have been restored. Restart TGDrive and check Storage & Backups before trying again.",
+                    t("The restore response was interrupted. The database may already have been restored. Restart TGDrive and check Storage & Backups before trying again."),
                     0,
                     true,
                 ),
@@ -138,7 +139,7 @@ export function uploadDatabaseArchive(
         } catch {
             fail(
                 new DatabaseRestoreError(
-                    "The archive could not be sent. Check your connection and choose the file again.",
+                    t("The archive could not be sent. Check your connection and choose the file again."),
                     0,
                 ),
             );
@@ -147,6 +148,7 @@ export function uploadDatabaseArchive(
 }
 
 export function DatabaseRestoreResult({ error = "" }: { error?: string }) {
+    useLanguage();
     return (
         <section
             className="database-restore database-restore-result"
@@ -154,29 +156,24 @@ export function DatabaseRestoreResult({ error = "" }: { error?: string }) {
         >
             <h2>
                 {error
-                    ? "Database restore needs a restart"
-                    : "Database restored"}
+                    ? t("Database restore needs a restart")
+                    : t("Database restored")}
             </h2>
             <ErrorNotice message={error} />
             <p>
                 {error
-                    ? "Restart TGDrive, then check which drive opens before trying the restore again."
-                    : "Restart TGDrive to open the restored drive. Existing browser sessions have been signed out."}
+                    ? t("Restart TGDrive, then check which drive opens before trying the restore again.")
+                    : t("Restart TGDrive to open the restored drive. Existing browser sessions have been signed out.")}
             </p>
             <ol>
                 <li>
-                    Use the Restart action for the app in Docker Desktop or
-                    Coolify.
+                    {t("Use the Restart action for the app in Docker Desktop or Coolify.")}
                 </li>
                 <li>
-                    Reload this page. A restored drive uses the owner password
-                    saved in the archive; credentials explicitly configured in
-                    the deployment environment take precedence.
+                    {t("Reload this page. A restored drive uses the owner password saved in the archive; credentials explicitly configured in the deployment environment take precedence.")}
                 </li>
                 <li>
-                    Review files, Connections and shared links before uploading.
-                    Older backups can restore previously removed records and
-                    revoked shares.
+                    {t("Review files, Connections and shared links before uploading. Older backups can restore previously removed records and revoked shares.")}
                 </li>
             </ol>
             <button
@@ -184,7 +181,7 @@ export function DatabaseRestoreResult({ error = "" }: { error?: string }) {
                 className="secondary-button"
                 onClick={() => window.location.reload()}
             >
-                Reload after restart
+                {t("Reload after restart")}
             </button>
         </section>
     );
@@ -197,6 +194,7 @@ export default function DatabaseRestore({
     demoMode?: boolean;
     onRestoreStateChange?: (state: DatabaseRestoreState) => void;
 }) {
+    useLanguage();
     const id = useId();
     const [file, setFile] = useState<File | null>(null);
     const [key, setKey] = useState("");
@@ -227,12 +225,12 @@ export default function DatabaseRestore({
         let recoveryKey: string;
         try {
             if (!file)
-                throw new Error("Choose an encrypted .tgdb database archive.");
+                throw new Error(t("Choose an encrypted .tgdb database archive."));
             validateDatabaseArchive(file);
             recoveryKey = databaseRecoveryKey(key);
             if (confirmation.trim() !== "RESTORE")
                 throw new Error(
-                    "Type RESTORE to confirm restoring this database archive.",
+                    t("Type RESTORE to confirm restoring this database archive."),
                 );
         } catch (cause) {
             setError(errorMessage(cause));
@@ -275,12 +273,12 @@ export default function DatabaseRestore({
     if (result) return <DatabaseRestoreResult error={result.error} />;
     return (
         <details className="database-restore database-restore-legacy">
-            <summary>Older backups: restore a database archive</summary>
+            <summary>{t("Older backups: restore a database archive")}</summary>
             <p>
                 Use this only for an older full MongoDB archive and its matching
                 database recovery key. New recovery files use Restore backup
                 above. Only an empty, unused drive can receive this archive;
-                TGDrive refuses to replace existing files or work.
+                {t("TGDrive refuses to replace existing files or work.")}
             </p>
             <p>
                 Keep the archive’s matching recovery key. Local unfinished
@@ -357,11 +355,11 @@ export default function DatabaseRestore({
                     >
                         <p>
                             {file && sent < file.size
-                                ? `Sending archive: ${formatBytes(sent)} of ${formatBytes(file.size)}`
-                                : "Archive sent. Waiting for TGDrive to verify and restore the database…"}
+                                ? `${t("Sending archive: ")}${formatBytes(sent)}${t(" of ")}${formatBytes(file.size)}`
+                                : t("Archive sent. Waiting for TGDrive to verify and restore the database…")}
                         </p>
                         <progress
-                            aria-label="Database archive upload"
+                            aria-label={t("Database archive upload")}
                             value={sent}
                             max={file?.size || 1}
                         />
@@ -387,11 +385,11 @@ export default function DatabaseRestore({
                     ) : (
                         <Upload size={16} aria-hidden="true" />
                     )}
-                    {busy ? "Restoring database…" : "Restore database archive"}
+                    {busy ? t("Restoring database…") : t("Restore database archive")}
                 </button>
                 {demoMode && (
                     <p className="settings-help">
-                        Database restore is unavailable in the read-only demo.
+                        {t("Database restore is unavailable in the read-only demo.")}
                     </p>
                 )}
             </form>

@@ -17,12 +17,13 @@ import {
     type RefreshNotice,
 } from "../../shared/useManualRefresh";
 import "./TransferHistory.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 const filters: { key: HistoryFilter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "completed", label: "Successful" },
-    { key: "error", label: "Failed" },
-    { key: "cancelled", label: "Cancelled" },
+    { key: "all", label: t("All") },
+    { key: "completed", label: t("Successful") },
+    { key: "error", label: t("Failed") },
+    { key: "cancelled", label: t("Cancelled") },
 ];
 export default function TransferHistory({
     items,
@@ -37,6 +38,7 @@ export default function TransferHistory({
     onNotice?: RefreshNotice;
     query?: string;
 }) {
+    useLanguage();
     const [filter, setFilter] = useState<HistoryFilter>("all");
     const [pageNumber, setPageNumber] = useState(1);
     const [jobs, setJobs] = useState<Job[]>([]);
@@ -142,7 +144,7 @@ export default function TransferHistory({
             setLoading(true);
             setError("");
             setConfirmClear(false);
-            onNotice?.("Transfer history cleared.");
+            onNotice?.(t("Transfer history cleared."));
         } catch (cause) {
             setClearError(errorMessage(cause));
         } finally {
@@ -161,7 +163,7 @@ export default function TransferHistory({
                 if (manualContext.current === context)
                     manualContext.current = null;
             }
-        }, "Transfer history refreshed.");
+        }, t("Transfer history refreshed."));
     const move = (next: number, resetTotals = false) => {
         if (next === pageNumber && !resetTotals) return;
         generation.current++;
@@ -190,7 +192,7 @@ export default function TransferHistory({
             <div
                 className="transfer-history-filters transfer-filters"
                 role="group"
-                aria-label="Filter Finished Transfers"
+                aria-label={t("Filter Finished Transfers")}
             >
                 {filters.map((entry) => (
                     <button
@@ -230,26 +232,26 @@ export default function TransferHistory({
             <Upload size={32} />
             <h2>
                 {query
-                    ? "No Matching Finished Transfers"
+                    ? t("No Matching Finished Transfers")
                     : filter === "all"
                       ? pageNumber === 1
-                          ? "No Finished Transfers Yet"
-                          : "No More Finished Transfers"
-                      : "No " +
+                          ? t("No Finished Transfers Yet")
+                          : t("No More Finished Transfers")
+                      : t("No ") +
                         filters.find((entry) => entry.key === filter)!.label +
-                        " Transfers"}
+                        t(" Transfers")}
             </h2>
             <p>
                 {query
-                    ? "Try another name or clear the search."
+                    ? t("Try another name or clear the search.")
                     : filter === "all"
-                      ? "Successful, failed and cancelled transfers appear here."
-                      : "Try another filter to see other finished uploads."}
+                      ? t("Successful, failed and cancelled transfers appear here.")
+                      : t("Try another filter to see other finished uploads.")}
             </p>
         </div>
     ) : null;
     return (
-        <section className="transfer-history" aria-label="Transfer History">
+        <section className="transfer-history" aria-label={t("Transfer History")}>
             <TransferPanel
                 items={visible}
                 onError={onError}
@@ -269,8 +271,8 @@ export default function TransferHistory({
                                 >
                                     {manual.refreshing && <Spinner />}
                                     {manual.refreshing
-                                        ? "Refreshing…"
-                                        : "Try Again"}
+                                        ? t("Refreshing…")
+                                        : t("Try Again")}
                                 </button>
                             </div>
                         )}
@@ -289,22 +291,17 @@ export default function TransferHistory({
             )}
             {confirmClear && (
                 <Modal
-                    title="Clear transfer history?"
+                    title={t("Clear transfer history?")}
                     initialFocus="#keep-transfer-history"
                     onClose={() => {
                         if (!clearingRef.current) setConfirmClear(false);
                     }}
                 >
                     <p>
-                        Remove successful, failed and cancelled transfers from
-                        all history pages, including entries for deleted files?
-                        This applies to every filter and search result and
-                        cannot be undone.
+                        {t("Remove successful, failed and cancelled transfers from all history pages, including entries for deleted files? This applies to every filter and search result and cannot be undone.")}
                     </p>
                     <p>
-                        Your files, active uploads and transfers waiting for a
-                        file will be kept. Folders with unfinished uploads keep
-                        their history until the remaining uploads finish.
+                        {t("Your files, active uploads and transfers waiting for a file will be kept. Folders with unfinished uploads keep their history until the remaining uploads finish.")}
                     </p>
                     <ErrorNotice message={clearError} />
                     <div className="dialog-actions">
@@ -315,7 +312,7 @@ export default function TransferHistory({
                             disabled={clearing}
                             onClick={() => setConfirmClear(false)}
                         >
-                            Keep history
+                            {t("Keep history")}
                         </button>
                         <button
                             type="button"
@@ -325,7 +322,7 @@ export default function TransferHistory({
                             onClick={() => void clearHistory()}
                         >
                             {clearing && <Spinner />}
-                            {clearing ? "Clearing…" : "Clear history"}
+                            {clearing ? t("Clearing…") : t("Clear history")}
                         </button>
                     </div>
                 </Modal>
@@ -366,20 +363,20 @@ export function HistoryPagination({
     return (
         <nav
             className="transfer-history-pagination"
-            aria-label="Finished transfer pages"
+            aria-label={t("Finished transfer pages")}
             aria-busy={loading}
         >
             <span role="status" aria-live="polite" aria-atomic="true">
                 Page {page} of {totalPages} · {totalTasks}{" "}
                 {totalTasks === 1 ? "task" : "tasks"}
-                {loading ? " · Loading…" : ""}
+                {loading ? t(" · Loading…") : ""}
             </span>
             <div className="transfer-history-page-controls">
                 <button
                     type="button"
                     className="secondary-button"
-                    aria-label="Previous page of finished transfers"
-                    title="Previous page"
+                    aria-label={t("Previous page of finished transfers")}
+                    title={t("Previous page")}
                     disabled={loading || page <= 1}
                     onClick={() => onPageChange(page - 1)}
                 >
@@ -397,7 +394,7 @@ export function HistoryPagination({
                                 key={number}
                                 className="secondary-button"
                                 aria-label={
-                                    "Page " + number + " of finished transfers"
+                                    t("Page ") + number + t(" of finished transfers")
                                 }
                                 aria-current={
                                     number === page ? "page" : undefined
@@ -413,8 +410,8 @@ export function HistoryPagination({
                 <button
                     type="button"
                     className="secondary-button"
-                    aria-label="Next page of finished transfers"
-                    title="Next page"
+                    aria-label={t("Next page of finished transfers")}
+                    title={t("Next page")}
                     disabled={loading || page >= totalPages}
                     onClick={() => onPageChange(page + 1)}
                 >

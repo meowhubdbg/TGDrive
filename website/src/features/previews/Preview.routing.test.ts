@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPreview, nativePreviewKind } from "./Preview";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 afterEach(() => vi.unstubAllGlobals());
 

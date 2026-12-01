@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../../shared/api";
 import { fromJob, TransferManager } from "./transfers";
 import type { Job } from "../../shared/types";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const job: Job = {
     id: "remote-job",

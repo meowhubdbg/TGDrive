@@ -1,3 +1,4 @@
+import { t } from "../../shared/i18n";
 export type UploadChunkTransport = (
     url: string,
     options: RequestInit & { body: Blob; signal: AbortSignal },
@@ -30,14 +31,14 @@ export const sendUploadChunk: UploadChunkTransport = (url, options, progress) =>
             reject(error);
         };
         const abort = () => {
-            fail(new DOMException("Upload paused", "AbortError"), true);
+            fail(new DOMException(t("Upload paused"), "AbortError"), true);
         };
         const resetInactivityTimer = () => {
             clearTimeout(inactivityTimer);
             inactivityTimer = setTimeout(() => {
                 fail(
                     new DOMException(
-                        "TGDrive stopped acknowledging this upload. Checking its position before retrying.",
+                        t("TGDrive stopped acknowledging this upload. Checking its position before retrying."),
                         "TimeoutError",
                     ),
                     true,
@@ -96,12 +97,12 @@ export const sendUploadChunk: UploadChunkTransport = (url, options, progress) =>
         xhr.onerror = () => {
             fail(
                 new TypeError(
-                    "Sending this file was interrupted. Retry to resume.",
+                    t("Sending this file was interrupted. Retry to resume."),
                 ),
             );
         };
         xhr.onabort = () => {
-            fail(new DOMException("Upload paused", "AbortError"));
+            fail(new DOMException(t("Upload paused"), "AbortError"));
         };
         signal.addEventListener("abort", abort, { once: true });
         try {

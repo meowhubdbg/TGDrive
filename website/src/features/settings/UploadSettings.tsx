@@ -8,11 +8,13 @@ import {
     type RefreshNotice,
 } from "../../shared/useManualRefresh";
 import "./UploadSettings.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function UploadSettings({
     onNotice,
     demoMode = false,
 }: { onNotice?: RefreshNotice; demoMode?: boolean } = {}) {
+    useLanguage();
     const [saved, setSaved] = useState<UploadPreferences | null>(null);
     const [value, setValue] = useState(1);
     const [busy, setBusy] = useState(false);
@@ -53,7 +55,7 @@ export default function UploadSettings({
             const preferences = await api.saveUploadPreferences(value);
             setSaved(preferences);
             setValue(preferences.uploads_per_bot);
-            setNotice("Upload settings saved.");
+            setNotice(t("Upload settings saved."));
         } catch (cause) {
             setError(errorMessage(cause));
         } finally {
@@ -67,7 +69,7 @@ export default function UploadSettings({
             aria-labelledby="upload-settings-heading"
         >
             <h2 id="upload-settings-heading" className="sr-only">
-                Parallel uploads
+                {t("Parallel uploads")}
             </h2>
             <div className="preference-controls">
                 {loading ? (
@@ -80,7 +82,7 @@ export default function UploadSettings({
                                     id="upload-limit-label"
                                     htmlFor="uploads-per-bot"
                                 >
-                                    Simultaneous Uploads per Bot
+                                    {t("Simultaneous Uploads per Bot")}
                                 </label>
                                 <p id="upload-limit-help">
                                     Start with 1; add bots before increasing.
@@ -90,7 +92,7 @@ export default function UploadSettings({
                                 <Button
                                     type="button"
                                     className="icon-button"
-                                    aria-label="Fewer Uploads per Bot"
+                                    aria-label={t("Fewer Uploads per Bot")}
                                     disabled={
                                         demoMode ||
                                         busy ||
@@ -122,7 +124,7 @@ export default function UploadSettings({
                                 <Button
                                     type="button"
                                     className="icon-button"
-                                    aria-label="More Uploads per Bot"
+                                    aria-label={t("More Uploads per Bot")}
                                     disabled={
                                         demoMode ||
                                         busy ||
@@ -168,7 +170,7 @@ export default function UploadSettings({
                                     value === saved.uploads_per_bot
                                 }
                             >
-                                {busy ? "Saving…" : "Save Changes"}
+                                {busy ? t("Saving…") : t("Save Changes")}
                             </Button>
                             <Button
                                 type="button"
@@ -179,11 +181,11 @@ export default function UploadSettings({
                                     setValue(1);
                                     setError("");
                                     setNotice(
-                                        "Default loaded: 1 upload per bot. Save Changes to apply.",
+                                        t("Default loaded: 1 upload per bot. Save Changes to apply."),
                                     );
                                 }}
                             >
-                                Restore upload defaults
+                                {t("Restore upload defaults")}
                             </Button>
                             <Button
                                 type="button"
@@ -201,7 +203,7 @@ export default function UploadSettings({
                                     setNotice("");
                                 }}
                             >
-                                Discard upload changes
+                                {t("Discard upload changes")}
                             </Button>
                             <span role="status" className="settings-help">
                                 {notice}
@@ -215,12 +217,12 @@ export default function UploadSettings({
                         onClick={() =>
                             void refreshAction.run(
                                 (signal) => load(signal, true),
-                                "Upload settings refreshed.",
+                                t("Upload settings refreshed."),
                             )
                         }
                     >
                         {refreshAction.refreshing && <Spinner />}
-                        {refreshAction.refreshing ? "Refreshing…" : "Try Again"}
+                        {refreshAction.refreshing ? t("Refreshing…") : t("Try Again")}
                     </Button>
                 )}
                 <ErrorNotice message={error} />

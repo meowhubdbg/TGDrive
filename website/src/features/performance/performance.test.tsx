@@ -33,6 +33,9 @@ import {
     type PreloadJob,
     type ResourceSample,
 } from "./performanceApi";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 export const preferences: PerformancePreferences = {
     revision: '"revision-one"',

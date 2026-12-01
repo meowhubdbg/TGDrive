@@ -5,6 +5,9 @@ import {
     needsDeviceUpload,
 } from "./deviceUploadStatus";
 import type { Transfer } from "./transfers";
+import { setLanguage } from "../../shared/i18n";
+
+setLanguage("en");
 
 const local = (change: Partial<Transfer> = {}): Transfer => ({
     key: "device-file",

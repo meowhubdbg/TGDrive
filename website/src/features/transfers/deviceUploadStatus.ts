@@ -1,5 +1,6 @@
 import type { Transfer } from "./transfers";
 import { isArchiveTransfer, isServerImport } from "./transferTasks";
+import { t } from "../../shared/i18n";
 
 function isDeviceTransfer(item: Transfer): boolean {
     return (
@@ -75,14 +76,14 @@ export function deviceUploadMessage(
 
     const pending = deviceItems.filter(needsDeviceUpload).length;
     if (pending) {
-        return "Keep this tab open";
+        return t("Keep this tab open");
     }
 
     if (otherDeviceUploadsPending)
-        return "Keep this tab open for other uploads";
+        return t("Keep this tab open for other uploads");
 
     if (deviceItems.some((item) => item.state === "error"))
-        return "You can close this tab";
+        return t("You can close this tab");
 
-    return "You can close this tab";
+    return t("You can close this tab");
 }

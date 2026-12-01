@@ -1,5 +1,6 @@
 import { readBoundedResponse } from "../previewIO";
 import type { MoviElement } from "movi-player/element/slim";
+import { t } from "../../../shared/i18n";
 
 /** Pinned Movi's representative reset must not undo a newer user seek. */
 export function guardVideoPosterSeek(player: MoviElement): () => void {

@@ -9,11 +9,13 @@ import {
     type RefreshNotice,
 } from "../../shared/useManualRefresh";
 import "./BotModeSettings.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 export default function BotModeSettings({
     onNotice,
     demoMode = false,
 }: { onNotice?: RefreshNotice; demoMode?: boolean } = {}) {
+    useLanguage();
     const [saved, setSaved] = useState<BotUploadSettings | null>(null);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -57,7 +59,7 @@ export default function BotModeSettings({
             setSaved(await api.saveBotUploadSettings(path));
             setPicking(false);
             setNotice(
-                "Bot upload folder saved. Applies to the next file you send.",
+                t("Bot upload folder saved. Applies to the next file you send."),
             );
         } catch (cause) {
             setError(errorMessage(cause));
@@ -72,10 +74,9 @@ export default function BotModeSettings({
             className="settings-section preference-section"
             aria-labelledby="bot-mode-heading"
         >
-            <h2 id="bot-mode-heading">Bot uploads</h2>
+            <h2 id="bot-mode-heading">{t("Bot uploads")}</h2>
             <p className="settings-help">
-                Files you send or forward to the Telegram bot are saved in this
-                folder.
+                {t("Files you send or forward to the Telegram bot are saved in this folder.")}
             </p>
             {loading ? (
                 <p role="status">
@@ -85,16 +86,15 @@ export default function BotModeSettings({
                 saved && (
                     <>
                         <p className="bot-upload-destination">
-                            <span>Upload folder</span>
+                            <span>{t("Upload folder")}</span>
                             <strong>{saved.folder_label}</strong>
                         </p>
                         {!saved.available && (
-                            <ErrorNotice message="This folder is no longer available. Choose another before sending more files to the bot." />
+                            <ErrorNotice message={t("This folder is no longer available. Choose another before sending more files to the bot.")} />
                         )}
                         {!saved.enabled && (
                             <p className="settings-help">
-                                Bot mode is not enabled on this installation.
-                                You can still choose its upload folder.
+                                {t("Bot mode is not enabled on this installation. You can still choose its upload folder.")}
                             </p>
                         )}
                         <div className="upload-settings-actions">
@@ -107,7 +107,7 @@ export default function BotModeSettings({
                                     setNotice("");
                                 }}
                             >
-                                Change folder
+                                {t("Change folder")}
                             </Button>
                             <Button
                                 variant="subtle"
@@ -115,13 +115,11 @@ export default function BotModeSettings({
                                 disabled={demoMode || busy}
                                 onClick={() => void save(null)}
                             >
-                                Use default folder
+                                {t("Use default folder")}
                             </Button>
                         </div>
                         <p className="settings-help">
-                            Default: My Files / TGDriveBotModeFiles. Created
-                            automatically on the first bot upload. Changes apply
-                            without restarting.
+                            {t("Default: My Files / TGDriveBotModeFiles. Created automatically on the first bot upload. Changes apply without restarting.")}
                         </p>
                     </>
                 )
@@ -135,12 +133,12 @@ export default function BotModeSettings({
                     onClick={() =>
                         void manual.run(
                             (signal) => load(signal, true),
-                            "Bot settings refreshed.",
+                            t("Bot settings refreshed."),
                         )
                     }
                 >
                     {manual.refreshing && <Spinner />}
-                    {manual.refreshing ? "Refreshing…" : "Try again"}
+                    {manual.refreshing ? t("Refreshing…") : t("Try again")}
                 </Button>
             )}
             {notice && <p role="status">{notice}</p>}
@@ -169,6 +167,7 @@ function FolderPicker({
     onSave: (path: string) => Promise<void>;
     onClose: () => void;
 }) {
+    useLanguage();
     const [trail, setTrail] = useState([{ path: "/", name: "My Files" }]);
     const [folders, setFolders] = useState<DriveItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -200,14 +199,13 @@ function FolderPicker({
         return () => controller.abort();
     }, [path, retry]);
     return (
-        <Modal title="Choose bot upload folder" onClose={onClose}>
+        <Modal title={t("Choose bot upload folder")} onClose={onClose}>
             <p className="muted">
-                Open a folder, then choose Use this folder. All bot uploads will
-                go there.
+                {t("Open a folder, then choose Use this folder. All bot uploads will go there.")}
             </p>
             <nav
                 className="move-breadcrumbs"
-                aria-label="Bot upload folder breadcrumb"
+                aria-label={t("Bot upload folder breadcrumb")}
             >
                 {trail.map((crumb, index) => (
                     <button
@@ -220,7 +218,7 @@ function FolderPicker({
                         {index > 0 && (
                             <ChevronRight size={13} aria-hidden="true" />
                         )}
-                        {crumb.name}
+                        {t(crumb.name)}
                     </button>
                 ))}
             </nav>
@@ -237,7 +235,7 @@ function FolderPicker({
                             className="text-button"
                             onClick={() => setRetry(retry + 1)}
                         >
-                            Try again
+                            {t("Try again")}
                         </button>
                     </>
                 ) : folders.length ? (
@@ -263,7 +261,7 @@ function FolderPicker({
                     ))
                 ) : (
                     <p className="muted">
-                        No subfolders here. You can use this folder.
+                        {t("No subfolders here. You can use this folder.")}
                     </p>
                 )}
             </div>
@@ -283,7 +281,7 @@ function FolderPicker({
                     disabled={busy || loading || Boolean(loadError)}
                     onClick={() => void onSave(path)}
                 >
-                    {busy ? "Saving…" : "Use this folder"}
+                    {busy ? t("Saving…") : t("Use this folder")}
                 </button>
             </div>
         </Modal>

@@ -12,6 +12,7 @@ import {
 } from "./performanceApi";
 import "./Performance.css";
 import "./Preloads.css";
+import { t, useLanguage } from "../../shared/i18n";
 
 /** Normalize half-open byte ranges before painting coverage; never paint past EOF. */
 export function coverageRanges(
@@ -48,6 +49,7 @@ export function CacheCoverage({
     status?: string;
     showName?: boolean;
 }) {
+    useLanguage();
     const ranges = coverageRanges(file.ready_ranges || [], file.size);
     const ready = ranges.reduce((sum, [start, end]) => sum + end - start, 0);
     const complete = cachedFileComplete(file);
@@ -59,12 +61,12 @@ export function CacheCoverage({
         <div className="cache-coverage" data-complete={complete}>
             <div className="cached-file-heading">
                 {showName && (
-                    <strong title={file.name || "Cached file"}>
-                        {file.name || "Cached file"}
+                    <strong title={file.name || t("Cached file")}>
+                        {file.name || t("Cached file")}
                     </strong>
                 )}
                 <span className="cache-ready-state" data-complete={complete}>
-                    {complete ? "Ready" : status || "Partial"}
+                    {complete ? t("Ready") : status || t("Partial")}
                 </span>
             </div>
             <div className="cached-file-meta">
@@ -73,7 +75,7 @@ export function CacheCoverage({
             </div>
             <svg
                 role="img"
-                aria-label={`${formatByteProgress(ready, file.size)} cached · ${percent}% · ${complete ? "Ready" : status || "Partial"}`}
+                aria-label={`${formatByteProgress(ready, file.size)}${t(" cached · ")}${percent}% · ${complete ? t("Ready") : status || t("Partial")}`}
                 viewBox="0 0 1000 8"
                 preserveAspectRatio="none"
             >
@@ -111,6 +113,7 @@ export function CacheCapacity({
     disabled?: boolean;
     unavailable?: boolean;
 }) {
+    useLanguage();
     const available = !disabled && !unavailable && limit > 0;
     const percent = available ? Math.round((used / limit) * 100) : 0;
     return (
@@ -124,13 +127,13 @@ export function CacheCapacity({
                         <span>{percent}%</span>
                     </>
                 ) : (
-                    <strong>{disabled ? "Disabled" : "Unavailable"}</strong>
+                    <strong>{disabled ? t("Disabled") : t("Unavailable")}</strong>
                 )}
             </div>
             {available ? (
                 <progress
-                    aria-label={label + " usage"}
-                    aria-valuetext={`${formatByteProgress(used, limit)} used (${percent}%)`}
+                    aria-label={t("{label} usage", { label })}
+                    aria-valuetext={`${formatByteProgress(used, limit)}${t(" used (")}${percent}%)`}
                     max={limit}
                     value={Math.min(used, limit)}
                 />
@@ -161,15 +164,15 @@ export function currentPreloadJobs(jobs: PreloadJob[]): PreloadJob[] {
 function jobLabel(job: PreloadJob) {
     return job.state === "ready"
         ? job.target_bytes >= job.size
-            ? "Preload finished"
-            : "Upcoming chunks cached"
+            ? t("Preload finished")
+            : t("Upcoming chunks cached")
         : job.state === "preparing"
-          ? "Preloading"
+          ? t("Preloading")
           : job.state === "failed"
-            ? "Needs attention"
+            ? t("Needs attention")
             : job.state === "cancelled"
-              ? "Cancelled"
-              : "Queued";
+              ? t("Cancelled")
+              : t("Queued");
 }
 export default function Preloads({
     onError,
@@ -180,6 +183,7 @@ export default function Preloads({
     onNotice?: (message: string, error?: boolean) => void;
     query?: string;
 } = {}) {
+    useLanguage();
     const [snapshot, setSnapshot] = useState<PreloadSnapshot | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -230,7 +234,7 @@ export default function Preloads({
             } finally {
                 manualLoading.current = false;
             }
-        }, "Cache inventory refreshed.");
+        }, t("Cache inventory refreshed."));
     useEffect(() => {
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
@@ -271,7 +275,7 @@ export default function Preloads({
     const readyCount = files.filter(cachedFileComplete).length;
     const visibleFiles = files.filter(
         (file) =>
-            (file.name || "Cached file")
+            (file.name || t("Cached file"))
                 .toLocaleLowerCase()
                 .includes(query.trim().toLocaleLowerCase()) &&
             (filter === "all" ||
@@ -279,7 +283,7 @@ export default function Preloads({
     );
     const currentJobs = currentPreloadJobs(snapshot?.jobs || []);
     const jobs = currentJobs.filter((job) =>
-        (job.name || "File preload")
+        (job.name || t("File preload"))
             .toLocaleLowerCase()
             .includes(query.trim().toLocaleLowerCase()),
     );
@@ -298,24 +302,24 @@ export default function Preloads({
         ["queued", "preparing"].includes(job.state),
     );
     const filters = [
-        ["all", "All", files.length],
-        ["ready", "Ready", readyCount],
-        ["partial", "Partial", files.length - readyCount],
+        ["all", t("All"), files.length],
+        ["ready", t("Ready"), readyCount],
+        ["partial", t("Partial"), files.length - readyCount],
     ] as const;
     const renderJob = (job: PreloadJob) => (
         <li key={job.id} className="preload-job" data-state={job.state}>
             <div className="preload-job-copy">
-                <strong>{job.name || "File preload"}</strong>
+                <strong>{job.name || t("File preload")}</strong>
                 <span>
                     {jobLabel(job)} ·{" "}
-                    {job.mode === "auto" ? "Automatic" : "Manual"}
+                    {job.mode === "auto" ? t("Automatic") : t("Manual")}
                 </span>
                 {["queued", "preparing"].includes(job.state) && (
                     <div className="preload-job-progress">
                         <progress
                             max={Math.max(1, job.target_bytes)}
                             value={Math.min(job.bytes_done, job.target_bytes)}
-                            aria-label={"Preloading " + (job.name || "file")}
+                            aria-label={t("Preloading ") + (job.name || "file")}
                         />
                         <span>
                             {formatByteProgress(
@@ -340,10 +344,10 @@ export default function Preloads({
                         void act(
                             "job:" + job.id,
                             () => performanceApi.cancel(job.id),
-                            "Preload cancelled. Active streams and downloads can continue.",
+                            t("Preload cancelled. Active streams and downloads can continue."),
                         )
                     }
-                    aria-label={"Cancel preload of " + (job.name || "file")}
+                    aria-label={t("Cancel preload of ") + (job.name || "file")}
                 >
                     {busy === "job:" + job.id ? (
                         <Spinner />
@@ -371,15 +375,15 @@ export default function Preloads({
                     >
                         <div className="preload-capacity-header">
                             <h3 id="preload-capacity-heading">
-                                Cache capacity
+                                {t("Cache capacity")}
                             </h3>
                             <span className="preload-capacity-activity">
                                 {snapshot.active_jobs
                                     ? snapshot.active_jobs +
                                       (snapshot.active_jobs === 1
-                                          ? " preload running"
-                                          : " preloads running")
-                                    : "No preloads running"}
+                                          ? t(" preload running")
+                                          : t(" preloads running"))
+                                    : t("No preloads running")}
                             </span>
                             <a
                                 className="inline-link"
@@ -392,10 +396,10 @@ export default function Preloads({
                         <div
                             className="preload-capacity-meters"
                             role="group"
-                            aria-label="Server cache usage"
+                            aria-label={t("Server cache usage")}
                         >
                             <CacheCapacity
-                                label="Memory cache"
+                                label={t("Memory cache")}
                                 used={cache.memory.bytes}
                                 limit={cache.memory.effective_max_bytes}
                                 disabled={cache.memory.max_bytes === 0}
@@ -404,7 +408,7 @@ export default function Preloads({
                                 }
                             />
                             <CacheCapacity
-                                label="Disk cache"
+                                label={t("Disk cache")}
                                 used={cache.disk.bytes}
                                 limit={cache.disk.max_bytes}
                                 disabled={cache.disk.max_bytes === 0}
@@ -416,12 +420,12 @@ export default function Preloads({
                         className="preload-inventory"
                         aria-labelledby="cached-files-heading"
                     >
-                        <h3 id="cached-files-heading">Cached files</h3>
+                        <h3 id="cached-files-heading">{t("Cached files")}</h3>
                         <div className="preload-inventory-toolbar">
                             <div
                                 className="preload-filters"
                                 role="group"
-                                aria-label="Filter cached files"
+                                aria-label={t("Filter cached files")}
                             >
                                 {filters.map(([key, label, count]) => (
                                     <button
@@ -436,7 +440,7 @@ export default function Preloads({
                             </div>
                             <select
                                 className="preload-filter-select"
-                                aria-label="Filter cached files"
+                                aria-label={t("Filter cached files")}
                                 value={filter}
                                 onChange={(event) =>
                                     setFilter(
@@ -447,7 +451,7 @@ export default function Preloads({
                             >
                                 {filters.map(([key, label, count]) => (
                                     <option key={key} value={key}>
-                                        {label === "All" ? "All files" : label}{" "}
+                                        {label === "All" ? t("All files") : label}{" "}
                                         ({count})
                                     </option>
                                 ))}
@@ -458,8 +462,8 @@ export default function Preloads({
                                     disabled={!!busy || refreshing}
                                     aria-busy={refreshing}
                                     onClick={refreshInventory}
-                                    aria-label="Refresh Cache Inventory"
-                                    title="Refresh cache inventory"
+                                    aria-label={t("Refresh Cache Inventory")}
+                                    title={t("Refresh cache inventory")}
                                 >
                                     {refreshing ? (
                                         <Spinner />
@@ -470,7 +474,7 @@ export default function Preloads({
                                         />
                                     )}
                                     <span>
-                                        {refreshing ? "Refreshing…" : "Refresh"}
+                                        {refreshing ? t("Refreshing…") : t("Refresh")}
                                     </span>
                                 </button>
                                 <button
@@ -481,8 +485,8 @@ export default function Preloads({
                                         (!files.length && !hasActiveJobs)
                                     }
                                     onClick={() => setClearing({})}
-                                    aria-label="Clear Cache"
-                                    title="Clear all cached files"
+                                    aria-label={t("Clear Cache")}
+                                    title={t("Clear all cached files")}
                                 >
                                     {busy === "clear" ? (
                                         <Spinner />
@@ -491,8 +495,8 @@ export default function Preloads({
                                     )}
                                     <span>
                                         {busy === "clear"
-                                            ? "Clearing…"
-                                            : "Clear cache"}
+                                            ? t("Clearing…")
+                                            : t("Clear cache")}
                                     </span>
                                 </button>
                             </div>
@@ -501,7 +505,7 @@ export default function Preloads({
                             <>
                                 <ul
                                     className="cached-file-list"
-                                    aria-label="Cached files"
+                                    aria-label={t("Cached files")}
                                 >
                                     {visibleFiles.map((file) => {
                                         const job = pending.find(
@@ -515,7 +519,7 @@ export default function Preloads({
                                                 <FileIcon
                                                     name={
                                                         file.name ||
-                                                        "Cached file"
+                                                        t("Cached file")
                                                     }
                                                 />
                                                 <CacheCoverage
@@ -524,13 +528,13 @@ export default function Preloads({
                                                     status={
                                                         job?.state ===
                                                         "preparing"
-                                                            ? "Partial · Preloading"
+                                                            ? t("Partial · Preloading")
                                                             : job?.state ===
                                                                 "queued"
-                                                              ? "Partial · Queued"
+                                                              ? t("Partial · Queued")
                                                               : job?.state ===
                                                                   "failed"
-                                                                ? "Needs attention"
+                                                                ? t("Needs attention")
                                                                 : undefined
                                                     }
                                                 />
@@ -549,11 +553,11 @@ export default function Preloads({
                                                                     refreshing
                                                                 }
                                                                 aria-label={
-                                                                    "Cancel preload of " +
+                                                                    t("Cancel preload of ") +
                                                                     (file.name ||
                                                                         "file")
                                                                 }
-                                                                title="Cancel preload"
+                                                                title={t("Cancel preload")}
                                                                 onClick={() =>
                                                                     void act(
                                                                         "job:" +
@@ -562,7 +566,7 @@ export default function Preloads({
                                                                             performanceApi.cancel(
                                                                                 job.id,
                                                                             ),
-                                                                        "Preload cancelled. Active streams and downloads can continue.",
+                                                                        t("Preload cancelled. Active streams and downloads can continue."),
                                                                     )
                                                                 }
                                                             >
@@ -586,17 +590,17 @@ export default function Preloads({
                                                             !!busy || refreshing
                                                         }
                                                         aria-label={
-                                                            "Evict cached bytes for " +
+                                                            t("Evict cached bytes for ") +
                                                             (file.name ||
                                                                 "file")
                                                         }
-                                                        title="Clear cached bytes"
+                                                        title={t("Clear cached bytes")}
                                                         onClick={() =>
                                                             setClearing({
                                                                 id: file.id,
                                                                 name:
                                                                     file.name ||
-                                                                    "Cached file",
+                                                                    t("Cached file"),
                                                             })
                                                         }
                                                     >
@@ -627,18 +631,17 @@ export default function Preloads({
                             </>
                         ) : (
                             <div className="preload-empty">
-                                <p>No files cached yet</p>
+                                <p>{t("No files cached yet")}</p>
                                 <span>
                                     In My Files, choose{" "}
-                                    <strong>Preload file</strong> from a file’s
+                                    <strong>{t("Preload file")}</strong> from a file’s
                                     menu.
                                 </span>
                             </div>
                         )}
                         {!!files.length && !visibleFiles.length && (
                             <p className="performance-empty">
-                                No cached files match this filter. Try another
-                                search or choose All.
+                                {t("No cached files match this filter. Try another search or choose All.")}
                             </p>
                         )}
                     </section>
@@ -647,7 +650,7 @@ export default function Preloads({
                             className="preload-queue"
                             aria-labelledby="preparation-heading"
                         >
-                            <h3 id="preparation-heading">Preload queue</h3>
+                            <h3 id="preparation-heading">{t("Preload queue")}</h3>
                             <ul className="preload-jobs">
                                 {unlistedJobs.map(renderJob)}
                             </ul>
@@ -671,25 +674,19 @@ export default function Preloads({
                 </>
             )}
             <details className="preload-help">
-                <summary>About preloading</summary>
+                <summary>{t("About preloading")}</summary>
                 <div>
                     <p>
-                        Choose <strong>Preload file</strong> from a file’s menu
+                        Choose <strong>{t("Preload file")}</strong> from a file’s menu
                         in My Files to cache the whole file on the server.
-                        Follow its progress here; <strong>Ready</strong> means
+                        Follow its progress here; <strong>{t("Ready")}</strong> means
                         every byte is currently cached.
                     </p>
                     <p>
-                        Media playback fetches requested chunks with bounded
-                        read-ahead. Automatic preloading can warm additional
-                        upcoming playback chunks; downloads fetch their
-                        requested ranges.
+                        {t("Media playback fetches requested chunks with bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks; downloads fetch their requested ranges.")}
                     </p>
                     <p>
-                        Cache space is shared. Cached bytes may be removed when
-                        space is needed. Clearing cache removes server copies
-                        and stops preloading; originals stay in Telegram. Your
-                        device still needs a connection to the server.
+                        {t("Cache space is shared. Cached bytes may be removed when space is needed. Clearing cache removes server copies and stops preloading; originals stay in Telegram. Your device still needs a connection to the server.")}
                     </p>
                     <a
                         className="inline-link"
@@ -697,7 +694,7 @@ export default function Preloads({
                         target="_blank"
                         rel="noopener noreferrer"
                     >
-                        Read the preloading guide
+                        {t("Read the preloading guide")}
                     </a>
                 </div>
             </details>
@@ -705,18 +702,17 @@ export default function Preloads({
                 <Modal
                     title={
                         clearing.id
-                            ? "Clear cached file?"
-                            : "Clear all cached files?"
+                            ? t("Clear cached file?")
+                            : t("Clear all cached files?")
                     }
                     onClose={() => setClearing(null)}
                     initialFocus=".preload-keep-cache"
                 >
                     <p className="dialog-description">
                         {clearing.id
-                            ? `Remove the server copy of “${clearing.name}”?`
-                            : "Remove all cached server copies and stop background preloading?"}{" "}
-                        Originals stay in Telegram. Future playback or downloads
-                        may need to fetch the data again.
+                            ? `${t("Remove the server copy of “")}${clearing.name}”?`
+                            : t("Remove all cached server copies and stop background preloading?")}{" "}
+                        {t("Originals stay in Telegram. Future playback or downloads may need to fetch the data again.")}
                     </p>
                     <div className="dialog-actions">
                         <button
@@ -724,7 +720,7 @@ export default function Preloads({
                             className="secondary-button preload-keep-cache"
                             onClick={() => setClearing(null)}
                         >
-                            Keep Cache
+                            {t("Keep Cache")}
                         </button>
                         <button
                             type="button"
@@ -736,14 +732,14 @@ export default function Preloads({
                                     target.id ? "file:" + target.id : "clear",
                                     () => performanceApi.clear(target.id),
                                     target.id
-                                        ? "Cached bytes evicted. The original is unchanged."
-                                        : "Cached bytes cleared. Originals remain in Telegram.",
+                                        ? t("Cached bytes evicted. The original is unchanged.")
+                                        : t("Cached bytes cleared. Originals remain in Telegram."),
                                 );
                             }}
                         >
                             {clearing.id
-                                ? "Clear Cached File"
-                                : "Clear All Cache"}
+                                ? t("Clear Cached File")
+                                : t("Clear All Cache")}
                         </button>
                     </div>
                 </Modal>
@@ -756,7 +752,7 @@ export default function Preloads({
                     onClick={refreshInventory}
                 >
                     {refreshing && <Spinner />}
-                    {refreshing ? "Refreshing…" : "Try Again"}
+                    {refreshing ? t("Refreshing…") : t("Try Again")}
                 </button>
             )}
         </div>
