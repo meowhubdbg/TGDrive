@@ -281,9 +281,7 @@ export default function DatabaseRestore({
                 {t("TGDrive refuses to replace existing files or work.")}
             </p>
             <p>
-                Keep the archive’s matching recovery key. Local unfinished
-                upload bytes are not included. Older archives can restore
-                removed records and previously revoked shares.
+                {t("Keep the archive’s matching recovery key. Local unfinished upload bytes are not included. Older archives can restore removed records and previously revoked shares.")}
             </p>
             <form
                 className="database-restore-form"
@@ -296,7 +294,7 @@ export default function DatabaseRestore({
                     </div>
                 )}
                 <label htmlFor={`${id}-file`}>
-                    Database archive (required)
+                    {t("Database archive (required)")}
                     <input
                         id={`${id}-file`}
                         type="file"
@@ -311,10 +309,10 @@ export default function DatabaseRestore({
                     />
                 </label>
                 <p id={`${id}-file-help`} className="settings-help">
-                    Encrypted .tgdb file, up to 1 GiB.
+                    {t("Encrypted .tgdb file, up to 1 GiB.")}
                 </p>
                 <label htmlFor={`${id}-key`}>
-                    Archive recovery key (required)
+                    {t("Archive recovery key (required)")}
                     <input
                         id={`${id}-key`}
                         type="password"
@@ -329,12 +327,10 @@ export default function DatabaseRestore({
                     />
                 </label>
                 <p id={`${id}-key-help`} className="settings-help">
-                    Enter the 64-character MONGODB_BACKUP_KEY value from the
-                    saved database recovery key. The independent channel
-                    recovery key is different.
+                    {t("Enter the 64-character MONGODB_BACKUP_KEY value from the saved database recovery key. The independent channel recovery key is different.")}
                 </p>
                 <label htmlFor={`${id}-confirmation`}>
-                    Type RESTORE to confirm (required)
+                    {t("Type RESTORE to confirm (required)")}
                     <input
                         id={`${id}-confirmation`}
                         autoComplete="off"
@@ -364,8 +360,7 @@ export default function DatabaseRestore({
                             max={file?.size || 1}
                         />
                         <p>
-                            Keep this page open until the result appears. Do not
-                            submit another restore while this one is processing.
+                            {t("Keep this page open until the result appears. Do not submit another restore while this one is processing.")}
                         </p>
                     </div>
                 )}

@@ -910,7 +910,7 @@ export default function PerformancePanel({
                 </Tabs.List>
                 <div className="performance-history-controls">
                     <label hidden={view === "telegram"}>
-                        Time range
+                        {t("Time range")}
                         <select
                             aria-label={t("Time range")}
                             disabled={refreshing}
@@ -997,14 +997,15 @@ export default function PerformancePanel({
                         {t("Apply Range")}
                     </button>
                     <p className="settings-help">
-                        Enter UTC times. Chart timestamps use {getTimezone()}.
-                        Up to 31 days; gaps mean no readings were recorded.
+                        {t("Enter UTC times. Chart timestamps use {timezone}. Up to 31 days; gaps mean no readings were recorded.", { timezone: getTimezone() })}
                     </p>
                     {customBounds && (
                         <p className="settings-help">
-                            Applied: {formatTimestamp(customBounds.start)} –{" "}
-                            {formatTimestamp(customBounds.end)} ({getTimezone()}
-                            )
+                            {t("Applied: {start} – {end} ({timezone})", {
+                            start: formatTimestamp(customBounds.start),
+                            end: formatTimestamp(customBounds.end),
+                            timezone: getTimezone(),
+                        })}
                         </p>
                     )}
                     <ErrorNotice message={customError} />
@@ -1012,7 +1013,7 @@ export default function PerformancePanel({
             )}
             {view !== "telegram" && historyLoading && historical && (
                 <p className="performance-history-status" role="status">
-                    <Spinner /> Loading selected history…
+                    <Spinner /> {t("Loading selected history…")}
                     {recorded && loadedRange !== rangeKey
                         ? t(" Previous range remains visible until it is ready.")
                         : ""}
@@ -1041,7 +1042,7 @@ export default function PerformancePanel({
             )}
             {loading && (
                 <p className="performance-loading" role="status">
-                    <Spinner /> Loading server performance…
+                    <Spinner /> {t("Loading server performance…")}
                 </p>
             )}
             <ErrorNotice message={error} />
@@ -1113,7 +1114,7 @@ export default function PerformancePanel({
                                         {t("Live file transfers")}
                                     </h3>
                                     <span className="performance-chart-now">
-                                        Now
+                                        {t("Now")}
                                     </span>
                                 </div>
                                 <dl className="performance-facts">
@@ -1240,15 +1241,14 @@ export default function PerformancePanel({
                                     aria-label={t("Live Telegram activity")}
                                 >
                                     <span>
-                                        <strong>{uploads}</strong> uploading
+                                        <strong>{uploads}</strong> {t(" uploading")}
                                     </span>
                                     <span>
-                                        <strong>{downloads}</strong> downloading
-                                        from Telegram
+                                        <strong>{downloads}</strong> {t("downloading from Telegram")}
                                     </span>
                                     <span>
                                         <strong>{telegram.queued}</strong>{" "}
-                                        waiting
+                                        {t("waiting")}
                                     </span>
                                 </section>
                             </div>
@@ -1292,7 +1292,7 @@ export default function PerformancePanel({
                                                             {account.downloads}{" "}
                                                             download
                                                             <small>
-                                                                Combined limit{" "}
+                                                                {t("Combined limit")}{" "}
                                                                 {
                                                                     account.combined_limit
                                                                 }
@@ -1477,11 +1477,11 @@ export default function PerformancePanel({
                             {history.length >= 2 && hasTelegramActivity ? (
                                 <>
                                     <p className="settings-help">
-                                        0–{ceiling} simultaneous operations ·{" "}
+                                        0–{ceiling} {t(" simultaneous operations")} ·{" "}
                                         {historyDuration(
                                             history.at(-1)!.at - history[0].at,
                                         )}{" "}
-                                        of sampled activity
+                                        {t("of sampled activity")}
                                     </p>
                                     <div className="performance-plot-legend">
                                         <span>{t("Active operations")}</span>
@@ -1610,7 +1610,7 @@ export default function PerformancePanel({
                                     Storage &amp; cache
                                 </h3>
                                 <span className="performance-chart-now">
-                                    Now
+                                    {t("Now")}
                                 </span>
                             </div>
                             <div className="performance-resource-summary">
@@ -1688,7 +1688,7 @@ export default function PerformancePanel({
                                             : t("Unavailable")}
                                     </dd>
                                     <small>
-                                        Part of container RAM · peak{" "}
+                                        {t("Part of container RAM · peak")}{" "}
                                         {formatBytes(
                                             snapshot.server
                                                 .process_peak_rss_bytes,
@@ -1728,7 +1728,7 @@ export default function PerformancePanel({
                                 </div>
                             </dl>
                             <p className="settings-help">
-                                Upload staging budget:{" "}
+                                {t("Upload staging budget:")}{" "}
                                 {formatBytes(
                                     snapshot.server.staging_budget_bytes,
                                 )}

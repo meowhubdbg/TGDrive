@@ -561,7 +561,7 @@ export default function ChannelBackup({
     ) : (
         <a className="text-button" href="/api/v1/replica/key" download>
             <Download size={16} />
-            Save recovery key
+            {t("Save recovery key")}
         </a>
     );
 
@@ -598,7 +598,7 @@ export default function ChannelBackup({
             </div>
             {!state && !loadError && (
                 <p className="channel-backup-loading" role="status">
-                    <Spinner /> Checking channel backup…
+                    <Spinner /> {t("Checking channel backup…")}
                 </p>
             )}
             {loadError && (
@@ -610,7 +610,7 @@ export default function ChannelBackup({
                         disabled={refreshing}
                         onClick={() => void refreshStatus()}
                     >
-                        {refreshing && <Spinner />} Try again
+                        {refreshing && <Spinner />} {t("Try again")}
                     </button>
                 </div>
             )}
@@ -648,7 +648,7 @@ export default function ChannelBackup({
                     {!recoveryOnly && state.configured && (
                         <div className="channel-backup-confirmation">
                             <p>
-                                Last confirmed restore point:{" "}
+                                {t("Last confirmed restore point:")}{" "}
                                 <strong>
                                     {state.last_success_at
                                         ? formatTimestamp(state.last_success_at)
@@ -660,10 +660,10 @@ export default function ChannelBackup({
                             </p>
                             {pending && (
                                 <p>
-                                    Catalog revision {state.revision} is waiting
-                                    to be protected. Files not yet confirmed in
-                                    the backup may still depend on the main
-                                    channel.
+                                    {t(
+                                        "Catalog revision {revision} is waiting to be protected. Files not yet confirmed in the backup may still depend on the main channel.",
+                                        { revision: state.revision },
+                                    )}
                                 </p>
                             )}
                         </div>
@@ -681,7 +681,8 @@ export default function ChannelBackup({
                             <div className="channel-backup-progress-label">
                                 <span>
                                     {state.done_files.toLocaleString()} /{" "}
-                                    {state.total_files.toLocaleString()} files
+                                    {state.total_files.toLocaleString()}
+                                    {t(" files")}
                                 </span>
                                 <span>
                                     {formatBytes(state.done_bytes)} /{" "}
@@ -727,7 +728,7 @@ export default function ChannelBackup({
                             {state.error.action && <p>{state.error.action}</p>}
                             {Boolean(state.error.retry_at) && (
                                 <p>
-                                    Next retry:{" "}
+                                    {t("Next retry:")}{" "}
                                     {retryTime(state.error.retry_at)}
                                 </p>
                             )}
@@ -886,16 +887,13 @@ export default function ChannelBackup({
                                 download
                             >
                                 <Download size={16} aria-hidden="true" />
-                                Download backup
+                                {t("Download backup")}
                             </a>
                         )}
                         {recoveryKeyAction}
                     </div>
                     <p className="channel-backup-key-help">
-                        Keep the recovery file outside the server and save its
-                        key separately. Your login password does not unlock it.
-                        Download an updated file after a new confirmed backup or
-                        channel replacement.
+                        {t("Keep the recovery file outside the server and save its key separately. Your login password does not unlock it. Download an updated file after a new confirmed backup or channel replacement.")}
                         {!state.backup_file_available &&
                             t(" A download is available after the first backup is confirmed.")}
                     </p>
@@ -1073,7 +1071,7 @@ export default function ChannelBackup({
                                 )}
                                 <div className="channel-backup-fields">
                                     <label>
-                                        Recovery file (required)
+                                        {t("Recovery file (required)")}
                                         <input
                                             type="file"
                                             accept=".tgdb"
@@ -1087,7 +1085,7 @@ export default function ChannelBackup({
                                         />
                                     </label>
                                     <label>
-                                        Recovery key (required)
+                                        {t("Recovery key (required)")}
                                         <input
                                             type="password"
                                             autoComplete="off"
@@ -1102,9 +1100,7 @@ export default function ChannelBackup({
                                     </label>
                                 </div>
                                 <p id="recovery-file-help">
-                                    Choose your encrypted .tgdb file, up to 64 MiB. Paste the saved
-                                    recovery key or the contents of its JSON file. Your login password
-                                    is separate. Inspection does not overwrite the drive.
+                                    {t("Choose your encrypted .tgdb file, up to 64 MiB. Paste the saved recovery key or the contents of its JSON file. Your login password is separate. Inspection does not overwrite the drive.")}
                                 </p>
                                 <details>
                                     <summary>{t("Channel access changed?")}</summary>
@@ -1113,7 +1109,7 @@ export default function ChannelBackup({
                                     </p>
                                     <div className="channel-backup-fields">
                                         <label>
-                                            Surviving channel ID (optional)
+                                            {t("Surviving channel ID (optional)")}
                                             <input
                                                 inputMode="numeric"
                                                 autoComplete="off"
@@ -1123,7 +1119,7 @@ export default function ChannelBackup({
                                             />
                                         </label>
                                         <label>
-                                            Replacement bot token (optional)
+                                            {t("Replacement bot token (optional)")}
                                             <input
                                                 type="password"
                                                 autoComplete="new-password"
@@ -1201,9 +1197,9 @@ export default function ChannelBackup({
                                         </label>
                                         <label>
                                             <span>
-                                                Checkpoint message ID{" "}
+                                                {t("Checkpoint message ID")}{" "}
                                                 <span className="channel-backup-optional">
-                                                    (optional)
+                                                    {t("(optional)")}
                                                 </span>
                                             </span>
                                             <input
@@ -1219,10 +1215,7 @@ export default function ChannelBackup({
                                         </label>
                                     </div>
                                     <p id="channel-recovery-key-help">
-                                        Encrypted copies need the 64-character key value
-                                        from your saved recovery-key JSON. Leave this
-                                        empty only for a verified plain catalog
-                                        checkpoint.
+                                        {t("Encrypted copies need the 64-character key value from your saved recovery-key JSON. Leave this empty only for a verified plain catalog checkpoint.")}
                                     </p>
                                     <p id="checkpoint-id-help">
                                         {t("Leave the message ID empty to inspect the latest pinned recovery copy. Inspecting does not activate or overwrite a drive.")}
@@ -1351,11 +1344,11 @@ export default function ChannelBackup({
                                             />
                                         </label>
                                         <label>
-                                            Type{" "}
-                                            {catalogOnly
-                                                ? candidate.channel
-                                                : t("the new main channel ID")}{" "}
-                                            to confirm
+                                            {t("Type {channel} to confirm", {
+                                                channel: catalogOnly
+                                                    ? candidate.channel
+                                                    : t("the new main channel ID"),
+                                            })}
                                             <input
                                                 inputMode="numeric"
                                                 autoComplete="off"
@@ -1406,19 +1399,22 @@ export default function ChannelBackup({
                             phase === "ready_to_activate" && (
                                 <div className="channel-backup-form">
                                     <p>
-                                        All required parts and the recovered{" "}
-                                        {candidate.has_database === false
-                                            ? "catalog"
-                                            : "database"}{" "}
-                                        data are confirmed. Activation
-                                        switches TGDrive to this main channel; a
-                                        service restart is required. Keep the
-                                        surviving channel intact and save the
-                                        updated recovery file after recovery.
+                                        {t(
+                                        "All required parts and the recovered {part} data are confirmed. Activation switches TGDrive to this main channel; a service restart is required. Keep the surviving channel intact and save the updated recovery file after recovery.",
+                                        {
+                                            part:
+                                                candidate.has_database ===
+                                                false
+                                                    ? t("catalog")
+                                                    : t("database"),
+                                        },
+                                    )}
                                     </p>
                                     <label>
-                                        Type {candidate.channel} to activate
-                                        this recovered drive
+                                        {t(
+                                        "Type {channel} to activate this recovered drive",
+                                        { channel: candidate.channel },
+                                    )}
                                         <input
                                             inputMode="numeric"
                                             autoComplete="off"

@@ -172,8 +172,7 @@ export default function ArchiveDialog({
                 {extracting && (
                     <>
                         <p className="muted">
-                            Supports ZIP, 7z, RAR, TAR (including compressed
-                            TAR), GZip, BZip2, XZ and Zstandard.
+                            {t("Supports ZIP, 7z, RAR, TAR (including compressed TAR), GZip, BZip2, XZ and Zstandard.")}
                         </p>
                         <p className="muted">
                             {t("Password-protected or split archives, and archives containing empty files, are not supported. Empty folders are kept.")}
@@ -201,7 +200,7 @@ export default function ArchiveDialog({
                         onClick={close}
                         disabled={busy}
                     >
-                        Cancel
+                        {t("Cancel")}
                     </button>
                     <button
                         className="primary-button"

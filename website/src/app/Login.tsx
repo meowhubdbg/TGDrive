@@ -69,7 +69,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
                     >
                         {busy ? (
                             <>
-                                <Spinner /> Logging in…
+                                <Spinner /> {t("Logging in…")}
                             </>
                         ) : (
                             t("Log in")

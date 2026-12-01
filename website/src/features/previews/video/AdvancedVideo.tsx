@@ -1081,8 +1081,7 @@ export default function AdvancedVideo({
                                 type="button"
                                 onClick={() => setAttempt((value) => value + 1)}
                             >
-                                <RefreshCw size={16} aria-hidden="true" /> Try
-                                again
+                                <RefreshCw size={16} aria-hidden="true" /> {t("Try again")}
                             </button>
                         </div>
                     )}
@@ -1120,8 +1119,10 @@ export default function AdvancedVideo({
                             });
                     }}
                 >
-                    <Play size={16} aria-hidden="true" /> Continue from{" "}
-                    {formatVideoTime(continueTime)}
+                    <Play size={16} aria-hidden="true" />{" "}
+                    {t("Continue from {time}", {
+                        time: formatVideoTime(continueTime),
+                    })}
                 </button>
             </div>
         ) : null;

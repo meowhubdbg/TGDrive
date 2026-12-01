@@ -63,7 +63,7 @@
 }
 .share-name {
     padding: 0;
-    text-align: left;
+    text-align: start;
     background: none;
     border: 0;
     font: inherit;
@@ -139,7 +139,7 @@
 }
 .share-expiry-tooltip {
     top: calc(100% + 8px);
-    left: 0;
+    inset-inline-start: 0;
 }
 .share-expiry time:hover .share-expiry-tooltip,
 .share-expiry time:focus .share-expiry-tooltip {
@@ -179,7 +179,7 @@
 }
 .share-copy-explanation {
     bottom: 100%;
-    left: 0;
+    inset-inline-start: 0;
     width: 230px;
     max-width: calc(100vw - 48px);
     white-space: normal;
@@ -219,8 +219,8 @@
 }
 @container (min-width: 700px) {
     .share-copy-explanation {
-        left: auto;
-        right: 0;
+        inset-inline-start: auto;
+        inset-inline-end: 0;
     }
     .share-columns {
         display: grid;
@@ -230,7 +230,7 @@
         border-bottom: 1px solid var(--line-subtle);
     }
     .share-columns > :last-child {
-        text-align: right;
+        text-align: end;
     }
     .share-row {
         grid-template-columns: 24px minmax(0, 1fr) 210px 216px;

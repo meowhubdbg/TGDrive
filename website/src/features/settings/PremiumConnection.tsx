@@ -155,7 +155,7 @@ export default function PremiumConnection({
             aria-labelledby="premium-connect-heading"
         >
             <h3 id="premium-connect-heading">
-                <ShieldCheck size={18} /> Connect a Premium Account
+                <ShieldCheck size={18} /> {t("Connect a Premium Account")}
             </h3>
             <ol className="premium-steps" aria-label={t("Connection progress")}>
                 <li

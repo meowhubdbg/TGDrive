@@ -122,7 +122,7 @@ export default function ActionDialog({
                             {t("Opening or streaming fetches requested chunks with adaptive, bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks. Downloads fetch their requested ranges. Use this action to preload the entire file in advance. Your device still needs an internet connection to access the server copy.")}
                         </p>
                         <p>
-                            View progress and manage cached files in{" "}
+                            {t("View progress and manage cached files in")}{" "}
                             <a className="inline-link" href="/?view=preloads">
                                 {t("Preloads")}
                             </a>
@@ -154,7 +154,7 @@ export default function ActionDialog({
                         onClick={close}
                         disabled={busy}
                     >
-                        Close
+                        {t("Close")}
                     </button>
                     <button
                         className="primary-button"
@@ -213,9 +213,7 @@ export default function ActionDialog({
         return (
             <Modal title={t("Restore to a Shared Folder?")} onClose={close}>
                 <p>
-                    The destination has an active public folder link. Restoring
-                    these items will make them accessible to anyone with that
-                    link. Previously revoked item links stay revoked.
+                    {t("The destination has an active public folder link. Restoring these items will make them accessible to anyone with that link. Previously revoked item links stay revoked.")}
                 </p>
                 <ErrorNotice message={error} />
                 <div className="dialog-actions">
@@ -224,7 +222,7 @@ export default function ActionDialog({
                         onClick={close}
                         disabled={busy}
                     >
-                        Cancel
+                        {t("Cancel")}
                     </button>
                     <button
                         className="primary-button"
@@ -276,7 +274,7 @@ export default function ActionDialog({
                     >
                         {busy ? (
                             <>
-                                <Spinner /> Deleting…
+                                <Spinner /> {t("Deleting…")}
                             </>
                         ) : (
                             t("Delete Permanently")
@@ -289,11 +287,12 @@ export default function ActionDialog({
         return (
             <Modal title={t("Share “") + dialog.item.name + "”"} onClose={close}>
                 <p>
-                    Anyone with the link can{" "}
-                    {dialog.item.type === "folder"
-                        ? t("view and download this folder’s current and future contents")
-                        : t("download this file")}
-                    . They cannot edit your drive.
+                    {t("Anyone with the link can {capability}. They cannot edit your drive.", {
+                        capability:
+                            dialog.item.type === "folder"
+                                ? t("view and download this folder’s current and future contents")
+                                : t("download this file"),
+                    })}
                 </p>
                 {!link && (
                     <p className="muted">
@@ -390,11 +389,10 @@ export default function ActionDialog({
                                 type="button"
                                 onClick={close}
                             >
-                                Cancel
+                                {t("Cancel")}
                             </button>
                             <button className="primary-button" disabled={busy}>
-                                {busy ? <Spinner /> : <Link size={16} />} Create
-                                Share Link
+                                {busy ? <Spinner /> : <Link size={16} />} {t("Create Share Link")}
                             </button>
                         </div>
                     </form>
@@ -446,8 +444,7 @@ export default function ActionDialog({
                                     })
                                 }
                             >
-                                <Code size={16} aria-hidden="true" /> Copy Embed
-                                {t("Link")}
+                                <Code size={16} aria-hidden="true" /> {t("Copy Embed Link")}
                             </button>
                             <button
                                 className="primary-button"
@@ -464,7 +461,7 @@ export default function ActionDialog({
                                     })
                                 }
                             >
-                                <Copy size={16} /> Copy Link
+                                <Copy size={16} /> {t("Copy Link")}
                             </button>
                         </div>
                     </>
@@ -552,7 +549,9 @@ export default function ActionDialog({
                         </div>
                         {extension && (
                             <p id="item-name-hint" className="muted">
-                                The {extension} extension will stay the same.
+                                {t("The {extension} extension will stay the same.", {
+                                extension,
+                            })}
                             </p>
                         )}
                     </>
@@ -621,7 +620,7 @@ export default function ActionDialog({
                         disabled={busy}
                         onClick={onClose}
                     >
-                        Cancel
+                        {t("Cancel")}
                     </button>
                     <button className="primary-button" disabled={busy}>
                         {busy ? <Spinner /> : null}
@@ -761,7 +760,7 @@ function MoveDialog({
             <div className="folder-picker" aria-busy={loading}>
                 {loading ? (
                     <p>
-                        <Spinner /> Loading folders…
+                        <Spinner /> {t("Loading folders…")}
                     </p>
                 ) : folders.length ? (
                     folders.map((folder) => (
@@ -828,7 +827,7 @@ function MoveDialog({
                     onClick={onClose}
                     disabled={busy}
                 >
-                    Cancel
+                    {t("Cancel")}
                 </button>
                 <button
                     className="primary-button"
@@ -840,7 +839,7 @@ function MoveDialog({
                     }
                     onClick={() => void move()}
                 >
-                    {busy ? <Spinner /> : <Move size={16} />} Move Here
+                    {busy ? <Spinner /> : <Move size={16} />} {t("Move Here")}
                 </button>
             </div>
         </Modal>

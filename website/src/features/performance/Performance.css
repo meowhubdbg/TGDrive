@@ -112,7 +112,7 @@
     background: var(--surface);
 }
 .performance-save-state {
-    margin-right: auto;
+    margin-inline-end: auto;
     color: var(--muted);
     font-size: 13px;
 }
@@ -171,7 +171,7 @@
     color: var(--muted);
     font-size: 13px;
     font-weight: 400;
-    margin-left: 8px;
+    margin-inline-start: 8px;
     font-variant-numeric: tabular-nums;
 }
 .performance-filters {
@@ -254,7 +254,7 @@
     flex: 1;
     background: var(--surface-subtle);
     border-radius: 8px;
-    padding-left: 12px;
+    padding-inline-start: 12px;
     color: var(--muted);
 }
 .cache-search svg {
@@ -675,7 +675,7 @@
     display: inline-block;
     width: 16px;
     border-top: 2px solid var(--action);
-    margin-right: 6px;
+    margin-inline-end: 6px;
     vertical-align: middle;
 }
 .chart-series-secondary::before {
@@ -714,7 +714,7 @@
     font-variant-numeric: tabular-nums;
 }
 .performance-overview-status > a {
-    margin-left: auto;
+    margin-inline-start: auto;
 }
 @media (max-width: 720px) {
     .performance-chart-plot {
@@ -735,7 +735,7 @@
     }
     .performance-overview-status > a {
         width: 100%;
-        margin-left: 0;
+        margin-inline-start: 0;
     }
 }
 .preload-jobs,
@@ -966,7 +966,7 @@
         display: none;
     }
     .preloads-page .cache-budget-summary > div:last-child small {
-        margin-left: auto;
+        margin-inline-start: auto;
     }
     :is(.preloads-page, .performance-page) > .performance-section-heading {
         flex-wrap: nowrap;
@@ -1162,7 +1162,7 @@
 }
 .performance-totals-table th:first-child {
     text-align: start;
-    padding-left: 0;
+    padding-inline-start: 0;
 }
 .performance-totals-table thead th {
     color: var(--muted);
@@ -1214,10 +1214,10 @@
         grid-template-columns: 1fr;
     }
     .performance-totals-table :is(th, td) {
-        padding-left: 10px;
+        padding-inline-start: 10px;
     }
     .performance-totals-table th:first-child {
-        padding-left: 0;
+        padding-inline-start: 0;
     }
 }
 

@@ -14,6 +14,7 @@ still needs actual free resources.
 | Adjust memory, disk use or preloading | [Cache settings](#cache-settings) |
 | Upload larger files or change transfer concurrency | [Transfer limits](#transfer-limits) |
 | Change displayed dates | [Timezone](#timezone) |
+| Switch the interface language | [Language](#language) |
 | Change credentials or hosting behavior | [Deployment-only settings](#deployment-only-settings) |
 | Run a shared demo with locked settings | [Public demo mode](#public-demo-mode) |
 
@@ -35,6 +36,16 @@ does not remove environment variables or reset files, accounts, credentials or
 recovery keys. If another session changes settings first, reload before saving.
 Invalid values are rejected. If applying a change fails, TGDrive attempts to
 restore the previous values and reports whether a restart is needed.
+
+## Language
+
+Open **Settings → Regional → Language** and choose **עברית** or **English**.
+The interface switches immediately, with no refresh, and the layout direction
+follows the language: right-to-left for Hebrew, left-to-right for English.
+
+The choice is saved in your browser (localStorage) and defaults to Hebrew on
+first visit. It is a display preference only; it does not change stored files,
+account credentials or server settings.
 
 ## Cache settings
 

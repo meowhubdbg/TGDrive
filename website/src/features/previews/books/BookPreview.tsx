@@ -480,7 +480,12 @@ export default function BookPreview({
             {loading && (
                 <div className="book-message" role="status">
                     <Spinner />
-                    Loading {book?.kind === "epub" ? "chapter" : "book"}…
+                    {t("Loading {kind}…", {
+                        kind:
+                            book?.kind === "epub"
+                                ? t("chapter")
+                                : t("book"),
+                    })}
                 </div>
             )}
             <div

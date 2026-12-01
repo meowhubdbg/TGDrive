@@ -315,13 +315,13 @@ export default function SharesView({
                         disabled={refreshing}
                         onClick={() => void refreshShares()}
                     >
-                        {refreshing && <Spinner />} Try Again
+                        {refreshing && <Spinner />} {t("Try Again")}
                     </button>
                 </div>
             )}
             {loading && !shares.length ? (
                 <div className="loading-state" role="status">
-                    <Spinner /> Loading shared links…
+                    <Spinner /> {t("Loading shared links…")}
                 </div>
             ) : error && !shares.length ? null : !visible.length ? (
                 <div className="empty-state">
@@ -475,7 +475,7 @@ export default function SharesView({
                                                 )
                                             }
                                         >
-                                            Created {createdTime(share)}
+                                            {t("Created {time}", { time: createdTime(share) })}
                                         </time>
                                     </div>
                                     <div className="share-row-actions">
@@ -491,7 +491,7 @@ export default function SharesView({
                                                         share.id;
                                             const linkName = embed
                                                 ? t("embed link")
-                                                : "link";
+                                                : t("Link");
                                             const copyTitle = copying
                                                 ? t("Copying ") + linkName
                                                 : wasCopied
@@ -559,7 +559,13 @@ export default function SharesView({
                                                             !!copyIssue
                                                         }
                                                         aria-busy={copying}
-                                                        aria-label={`${copyTitle} for ${share.label || name}${copyIssue ? ". " + copyIssue : ""}`}
+                                                        aria-label={
+                                                            t("{title} for {name}", {
+                                                                title: copyTitle,
+                                                                name: share.label || name,
+                                                            }) +
+                                                            (copyIssue ? ". " + copyIssue : "")
+                                                        }
                                                         aria-describedby={
                                                             detailsId
                                                         }
@@ -715,7 +721,7 @@ export default function SharesView({
                             disabled={!!busy}
                             onClick={() => setConfirm(null)}
                         >
-                            Cancel
+                            {t("Cancel")}
                         </button>
                         <button
                             className="danger-button"
@@ -766,7 +772,7 @@ export default function SharesView({
                             className="primary-button"
                             onClick={() => setManualLink(null)}
                         >
-                            Done
+                            {t("Done")}
                         </button>
                     </div>
                 </Modal>
@@ -891,10 +897,11 @@ function EditShare({
                         disabled={busy}
                         onClick={onClose}
                     >
-                        Cancel
+                        {t("Cancel")}
                     </button>
                     <button className="primary-button" disabled={busy}>
-                        {busy && <Spinner />}Save changes
+                        {busy && <Spinner />}
+                            {t("Save changes")}
                     </button>
                 </div>
             </form>

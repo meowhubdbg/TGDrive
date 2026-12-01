@@ -276,11 +276,12 @@ function PdfPage({
         >
             {busy && (
                 <div className="pdf-page-loading" role="status">
-                    <Spinner /> Loading page {number}…
+                    <Spinner /> {t("Loading page {number}…", { number })}
                     {received > 0 && (
                         <span>
-                            {(received / 1024 / 1024).toFixed(1)} MiB received
-                            for this PDF
+                            {t("{received} MiB received for this PDF", {
+                                received: (received / 1024 / 1024).toFixed(1),
+                            })}
                         </span>
                     )}
                 </div>
@@ -735,7 +736,7 @@ export default function PdfPreview({
                                         { length: document.numPages },
                                         (_, i) => (
                                             <option key={i} value={i + 1}>
-                                                Page {i + 1}
+                                                {t("Page {number}", { number: i + 1 })}
                                             </option>
                                         ),
                                     )
@@ -823,7 +824,7 @@ export default function PdfPreview({
                                 >
                                     <ArrowLeftRight size={16} />{" "}
                                     <span className="pdf-fit-label">
-                                        Fit Width
+                                        {t("Fit Width")}
                                     </span>
                                 </button>
                                 <button
@@ -837,7 +838,7 @@ export default function PdfPreview({
                                 >
                                     <Scan size={16} />{" "}
                                     <span className="pdf-fit-label">
-                                        Fit Page
+                                        {t("Fit Page")}
                                     </span>
                                 </button>
                             </div>
@@ -886,7 +887,7 @@ export default function PdfPreview({
                             className="secondary-button"
                             onClick={() => cancelOpening.current?.()}
                         >
-                            Cancel
+                            {t("Cancel")}
                         </button>
                         <button
                             type="submit"
@@ -900,10 +901,12 @@ export default function PdfPreview({
             )}
             {busy && !passwordReason && (
                 <div className="preview-loading" role="status">
-                    <Spinner /> Loading PDF…
+                    <Spinner /> {t("Loading PDF…")}
                     {received > 0 && (
                         <span>
-                            {(received / 1024 / 1024).toFixed(1)} MiB received
+                            {t("{received} MiB received", {
+                                received: (received / 1024 / 1024).toFixed(1),
+                            })}
                         </span>
                     )}
                 </div>

@@ -136,23 +136,21 @@ export default function ThumbnailSettings({
                         value={percent}
                     />
                     <p>
-                        {state.processed} / {state.total} files checked
+                        {state.processed} / {state.total} {t(" files checked")}
                         {percent !== undefined ? " · " + percent + "%" : ""}
                     </p>
                     <p>
-                        {state.generated} regenerated · {state.skipped} skipped
-                        · {state.failed} failed
+                        {state.generated} {t(" regenerated")} · {state.skipped} {t(" skipped")}
+                        · {state.failed} {t(" failed")}
                     </p>
                     {running && state.current_name && (
                         <p className="thumbnail-current-file">
                             {state.current_name} ·{" "}
-                            {formatBytes(state.current_bytes)} read
+                            {formatBytes(state.current_bytes)} {t(" read")}
                         </p>
                     )}
                     <p className="settings-help">
-                        {formatBytes(state.source_bytes)} source data read,
-                        including cached data. Existing covers remain when
-                        generation fails.
+                        {formatBytes(state.source_bytes)} {t(" source data read, including cached data. Existing covers remain when generation fails.")}
                     </p>
                     {(state.recent_issues?.length || 0) > 0 && (
                         <details>
@@ -202,14 +200,14 @@ export default function ThumbnailSettings({
                             disabled={busy}
                             onClick={() => setConfirm(false)}
                         >
-                            Cancel
+                            {t("Cancel")}
                         </Button>
                         <Button
                             type="button"
                             disabled={busy}
                             onClick={() => void change()}
                         >
-                            {busy && <Spinner />} Start background rebuild
+                            {busy && <Spinner />} {t("Start background rebuild")}
                         </Button>
                     </div>
                 </Modal>

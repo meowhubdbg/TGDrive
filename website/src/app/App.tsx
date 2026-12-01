@@ -1347,8 +1347,10 @@ export default function App() {
                 </div>
                 {isSearch && (
                     <p className="page-subtitle">
-                        Files and folders matching “{currentPath.slice(8)}”
-                        across your drive
+                        {t(
+                            "Files and folders matching “{query}” across your drive",
+                            { query: currentPath.slice(8) },
+                        )}
                     </p>
                 )}
                 {view === "trash" && (
@@ -1477,9 +1479,7 @@ export default function App() {
             {configLoad === "error" ? (
                 <>
                     <p>
-                        Configuration and management are unavailable until
-                        TGDrive’s configuration can be loaded. You can continue
-                        using file features.
+                        {t("Configuration and management are unavailable until TGDrive’s configuration can be loaded. You can continue using file features.")}
                     </p>
                     <p className="settings-help">{configError}</p>
                     <button
@@ -1492,7 +1492,7 @@ export default function App() {
                 </>
             ) : (
                 <p>
-                    <Spinner /> Loading configuration…
+                    <Spinner /> {t("Loading configuration…")}
                 </p>
             )}
         </div>
@@ -1531,7 +1531,7 @@ export default function App() {
             <div className="startup" role="status">
                 <BrandLogo size="large" />
                 <span className="startup-status">
-                    <Spinner /> Opening TGDrive…
+                    <Spinner /> {t("Opening TGDrive…")}
                 </span>
             </div>
         );
@@ -1566,8 +1566,7 @@ export default function App() {
                 <main id="main-content" className="channel-recovery-main">
                     <h1>{t("Storage recovery")}</h1>
                     <p className="channel-recovery-intro">
-                        Your MongoDB catalog needs recovery. File changes are
-                        paused while you restore it.
+                        {t("Your MongoDB catalog needs recovery. File changes are paused while you restore it.")}
                     </p>
                     {configLoad === "ready" ? (
                         <>
@@ -1639,7 +1638,7 @@ export default function App() {
                             } else setNewOpen(!newOpen);
                         }}
                     >
-                        <Plus size={23} /> New
+                        <Plus size={23} /> {t("New")}
                     </button>
                     <nav className="drive-nav">
                         {navigationLink({
@@ -1702,7 +1701,7 @@ export default function App() {
                                     aria-label={t("Monitor")}
                                 >
                                     <span className="nav-section-label">
-                                        Monitor
+                                        {t("Monitor")}
                                     </span>
                                     {navigationLink({
                                         view: "performance",
@@ -1721,7 +1720,7 @@ export default function App() {
                                     aria-label={t("Configuration")}
                                 >
                                     <span className="nav-section-label">
-                                        Configuration
+                                        {t("Configuration")}
                                     </span>
                                     {navigationLink({
                                         view: "settings",
@@ -1748,7 +1747,7 @@ export default function App() {
                                     aria-label={t("Management")}
                                 >
                                     <span className="nav-section-label">
-                                        Management
+                                        {t("Management")}
                                     </span>
                                     {navigationLink({
                                         view: "connections",
@@ -1767,7 +1766,7 @@ export default function App() {
                     <div className="sidebar-bottom">
                         {config.demo_data && (
                             <small className="demo-data-label">
-                                Local demo · sample content & metrics
+                                {t("Local demo · sample content & metrics")}
                             </small>
                         )}
                         <div className="sidebar-support">
@@ -1891,7 +1890,7 @@ export default function App() {
                                     aria-expanded={newOpen}
                                     aria-controls="new-menu"
                                 >
-                                    <Plus size={18} /> New
+                                    <Plus size={18} /> {t("New")}
                                 </button>
                             )}
                         </>
@@ -1899,7 +1898,7 @@ export default function App() {
                     {mobile && <ThemeControl />}
                     {isPublic && (
                         <span className="public-label">
-                            <Globe size={16} /> Read-Only Shared Folder
+                            <Globe size={16} /> {t("Read-Only Shared Folder")}
                         </span>
                     )}
                 </header>
@@ -1916,8 +1915,7 @@ export default function App() {
                                     {t("Restart TGDrive to apply connection changes")}
                                 </strong>
                                 <p>
-                                    File changes and new uploads are paused. You
-                                    can still browse, preview and download.
+                                    {t("File changes and new uploads are paused. You can still browse, preview and download.")}
                                 </p>
                             </div>
                             {view !== "connections" && (
@@ -1946,7 +1944,7 @@ export default function App() {
                                     className="text-button"
                                     onClick={() => navigate("/", "connections")}
                                 >
-                                    Open Connections
+                                    {t("Open Connections")}
                                 </button>
                             )}
                         </div>
@@ -2219,10 +2217,10 @@ export default function App() {
                         aria-label={t("New Item Actions")}
                     >
                         <button id="file-upload-action" onClick={pickFiles}>
-                            <Upload size={18} /> Upload Files
+                            <Upload size={18} /> {t("Upload Files")}
                         </button>
                         <button id="folder-upload-action" onClick={pickFolder}>
-                            <FolderUp size={18} /> Upload Folder
+                            <FolderUp size={18} /> {t("Upload Folder")}
                         </button>
                         <button
                             onClick={() => {
@@ -2230,7 +2228,7 @@ export default function App() {
                                 setNewOpen(false);
                             }}
                         >
-                            <FolderPlus size={18} /> New Folder
+                            <FolderPlus size={18} /> {t("New Folder")}
                         </button>
                         <button
                             onClick={() => {
@@ -2238,7 +2236,7 @@ export default function App() {
                                 setNewOpen(false);
                             }}
                         >
-                            <Globe size={18} /> Upload from URL
+                            <Globe size={18} /> {t("Upload from URL")}
                         </button>
                         <button
                             onClick={() => {
@@ -2246,7 +2244,7 @@ export default function App() {
                                 setNewOpen(false);
                             }}
                         >
-                            <Magnet size={18} /> Import torrent
+                            <Magnet size={18} /> {t("Import torrent")}
                         </button>
                     </div>
                 </>

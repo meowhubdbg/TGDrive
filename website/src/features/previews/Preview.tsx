@@ -41,7 +41,7 @@ function ViewerUnavailable() {
                 className="secondary-button"
                 onClick={() => window.location.reload()}
             >
-                <RefreshCw size={16} /> Reload Viewer
+                <RefreshCw size={16} /> {t("Reload Viewer")}
             </button>
         </div>
     );
@@ -674,7 +674,7 @@ export default function Preview({
                                 className="file-details-checking"
                                 role="status"
                             >
-                                <Spinner /> Checking preview…
+                                <Spinner /> {t("Checking preview…")}
                             </p>
                         ) : (
                             <p id="file-details-reason">
@@ -704,7 +704,7 @@ export default function Preview({
                             download={item.name}
                             aria-label={t("Download Original")}
                         >
-                            <Download size={19} /> Download File
+                            <Download size={19} /> {t("Download File")}
                         </a>
                     </section>
                 ) : (
@@ -746,7 +746,7 @@ export default function Preview({
                         >
                             {loading ? (
                                 <div className="preview-loading" role="status">
-                                    <Spinner /> Loading preview…
+                                    <Spinner /> {t("Loading preview…")}
                                 </div>
                             ) : error ? (
                                 <div className="empty-state">
@@ -798,8 +798,10 @@ export default function Preview({
                                                     );
                                                 }}
                                             >
-                                                <RefreshCw size={16} /> Try
-                                                {t("Preview Again")}
+                                                <RefreshCw size={16} />{" "}
+                                                {t("Try {action}", {
+                                                    action: t("Preview Again"),
+                                                })}
                                             </button>
                                         )}
                                 </div>
@@ -845,7 +847,7 @@ export default function Preview({
                                         <span>
                                             {descriptor.language ||
                                                 t("Plain Text")}{" "}
-                                            · Read-only
+                                            · {t("Read-only")}
                                         </span>
                                         <label>
                                             <input
@@ -889,7 +891,7 @@ export default function Preview({
                                             role="status"
                                         >
                                             <Spinner />
-                                            Loading reader…
+                                            {t("Loading reader…")}
                                         </div>
                                     }
                                 >
@@ -907,7 +909,7 @@ export default function Preview({
                                             className="preview-loading"
                                             role="status"
                                         >
-                                            <Spinner /> Loading PDF viewer…
+                                            <Spinner /> {t("Loading PDF viewer…")}
                                         </div>
                                     }
                                 >

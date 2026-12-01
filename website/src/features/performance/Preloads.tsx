@@ -70,7 +70,7 @@ export function CacheCoverage({
                 </span>
             </div>
             <div className="cached-file-meta">
-                <span>{formatByteProgress(ready, file.size)} cached</span>
+                <span>{formatByteProgress(ready, file.size)} {t("cached")}</span>
                 <span>{percent}%</span>
             </div>
             <svg
@@ -319,7 +319,7 @@ export default function Preloads({
                         <progress
                             max={Math.max(1, job.target_bytes)}
                             value={Math.min(job.bytes_done, job.target_bytes)}
-                            aria-label={t("Preloading ") + (job.name || "file")}
+                            aria-label={t("Preloading ") + (job.name || t("file"))}
                         />
                         <span>
                             {formatByteProgress(
@@ -347,14 +347,14 @@ export default function Preloads({
                             t("Preload cancelled. Active streams and downloads can continue."),
                         )
                     }
-                    aria-label={t("Cancel preload of ") + (job.name || "file")}
+                    aria-label={t("Cancel preload of ") + (job.name || t("file"))}
                 >
                     {busy === "job:" + job.id ? (
                         <Spinner />
                     ) : (
                         <X size={16} aria-hidden="true" />
                     )}{" "}
-                    Cancel
+                    {t("Cancel")}
                 </button>
             )}
         </li>
@@ -363,7 +363,7 @@ export default function Preloads({
         <div className="preloads-page page-body">
             {loading && (
                 <p className="performance-loading" role="status">
-                    <Spinner /> Loading cache inventory…
+                    <Spinner /> {t("Loading cache inventory…")}
                 </p>
             )}
             <ErrorNotice message={error} />
@@ -389,8 +389,7 @@ export default function Preloads({
                                 className="inline-link"
                                 href="/?view=settings&section=performance"
                             >
-                                <Settings2 size={15} aria-hidden="true" /> Cache
-                                settings
+                                <Settings2 size={15} aria-hidden="true" /> {t("Cache settings")}
                             </a>
                         </div>
                         <div
@@ -633,9 +632,7 @@ export default function Preloads({
                             <div className="preload-empty">
                                 <p>{t("No files cached yet")}</p>
                                 <span>
-                                    In My Files, choose{" "}
-                                    <strong>{t("Preload file")}</strong> from a file’s
-                                    menu.
+                                    {t("In My Files, choose {action} from a file’s menu.", { action: t("Preload file") })}
                                 </span>
                             </div>
                         )}
@@ -659,7 +656,7 @@ export default function Preloads({
                     {finished.length > 0 && (
                         <details className="preload-recent">
                             <summary>
-                                Recently stopped ({finished.length})
+                                {t("Recently stopped ({count})", { count: finished.length })}
                             </summary>
                             <ul className="preload-jobs">
                                 {finished.slice(0, 5).map(renderJob)}
@@ -677,10 +674,10 @@ export default function Preloads({
                 <summary>{t("About preloading")}</summary>
                 <div>
                     <p>
-                        Choose <strong>{t("Preload file")}</strong> from a file’s menu
-                        in My Files to cache the whole file on the server.
-                        Follow its progress here; <strong>{t("Ready")}</strong> means
-                        every byte is currently cached.
+                        {t("Choose {action} from a file’s menu in My Files to cache the whole file on the server. Follow its progress here; {ready} means every byte is currently cached.", {
+                        action: t("Preload file"),
+                        ready: t("Ready"),
+                    })}
                     </p>
                     <p>
                         {t("Media playback fetches requested chunks with bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks; downloads fetch their requested ranges.")}

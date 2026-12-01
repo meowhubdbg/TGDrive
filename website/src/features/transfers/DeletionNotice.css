@@ -37,7 +37,7 @@
     max-height: 180px;
     overflow: auto;
     overflow-wrap: anywhere;
-    padding-left: 22px;
+    padding-inline-start: 22px;
 }
 .deletion-errors li {
     margin: 8px 0;

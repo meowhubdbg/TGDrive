@@ -1001,11 +1001,11 @@ export function BatchTransfer({
                                         : t("Estimated upload time to Telegram. Publishing and retries may take longer.")
                                 }
                             >
-                                About{" "}
-                                {formatDuration(
+                                {t("About {duration} remaining", {
+                                duration: formatDuration(
                                     Math.max(1, Math.ceil(displayEta)),
-                                )}{" "}
-                                remaining
+                                ),
+                            })}
                             </span>
                         )}
                     </span>
@@ -1266,7 +1266,7 @@ function TransferRow({
                             className="secondary-button transfer-recovery-button"
                             onClick={() => onChooseFile(item.key)}
                         >
-                            <FileUp size={16} aria-hidden="true" /> Choose File
+                            <FileUp size={16} aria-hidden="true" /> {t("Choose File")}
                         </button>
                     </div>
                 ) : (
@@ -1523,8 +1523,7 @@ export function TransferMetrics({
                             : t("Estimated upload time for this stage. Verification and publishing may take longer.")
                     }
                 >
-                    About {formatDuration(Math.max(1, Math.ceil(details.eta)))}{" "}
-                    remaining
+                    {t("About {duration} remaining", { duration: formatDuration(Math.max(1, Math.ceil(details.eta))) })}
                 </span>
             )}
             {details.timing === "stalled" && (
@@ -1541,7 +1540,7 @@ export function TransferMetrics({
             )}
             {details.timing === "finishing" && (
                 <span className="transfer-timing-state">
-                    Finishing this stage…
+                    {t("Finishing this stage…")}
                 </span>
             )}
         </span>

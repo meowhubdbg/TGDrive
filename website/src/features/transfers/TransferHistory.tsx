@@ -219,13 +219,13 @@ export default function TransferHistory({
                     setConfirmClear(true);
                 }}
             >
-                <Trash2 size={16} aria-hidden="true" /> Clear history
+                <Trash2 size={16} aria-hidden="true" /> {t("Clear history")}
             </button>
         </div>
     );
     const empty = loading ? (
         <p className="transfer-history-loading" role="status">
-            <Spinner /> Loading finished transfers…
+            <Spinner /> {t("Loading finished transfers…")}
         </p>
     ) : !error ? (
         <div className="empty-state">
@@ -367,8 +367,8 @@ export function HistoryPagination({
             aria-busy={loading}
         >
             <span role="status" aria-live="polite" aria-atomic="true">
-                Page {page} of {totalPages} · {totalTasks}{" "}
-                {totalTasks === 1 ? "task" : "tasks"}
+                {t("Page")} {page}{t(" of ")}{totalPages} · {totalTasks}{" "}
+                {totalTasks === 1 ? t("task") : t("tasks")}
                 {loading ? t(" · Loading…") : ""}
             </span>
             <div className="transfer-history-page-controls">

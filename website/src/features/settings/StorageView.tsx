@@ -238,7 +238,7 @@ export default function StorageView({
                     </button>
                 </div>
                 <p className="backup-confirmation-date">
-                    Last Telegram Safety Copy:{" "}
+                    {t("Last Telegram Safety Copy:")}{" "}
                     <strong>
                         {lastBackup && !Number.isNaN(lastBackup.getTime())
                             ? formatTimestamp(recovery?.last_success_at)
@@ -347,7 +347,7 @@ export default function StorageView({
                 ) : (
                     !usageError && (
                         <p role="status">
-                            <Spinner /> Loading usage…
+                            <Spinner /> {t("Loading usage…")}
                         </p>
                     )
                 )}
@@ -385,7 +385,7 @@ export default function StorageView({
                                       t(" free on the staging disk")}
                             </span>
                             <span>
-                                File limit:{" "}
+                                {t("File limit:")}{" "}
                                 {formatBytes(
                                     typeof status?.max_file_size === "number"
                                         ? status.max_file_size
@@ -406,8 +406,7 @@ export default function StorageView({
                             {t("Current Transfers")}
                         </h2>
                         <p>
-                            {usage.active_jobs} active · {usage.queued_jobs}{" "}
-                            queued · {usage.failed_jobs} need attention
+                            {usage.active_jobs} {t(" active")} · {usage.queued_jobs}{" "} {t(" queued")} · {usage.failed_jobs} {t(" need attention")}
                         </p>
                     </div>
                     <button className="secondary-button" onClick={onTransfers}>
@@ -420,9 +419,7 @@ export default function StorageView({
                     {t("Reopen an existing drive or restore an older archive")}
                 </summary>
                 <p>
-                    Use the same MongoDB connection to reopen this drive on a
-                    new installation. If MongoDB was lost, use Restore backup
-                    above with your saved recovery file and key.
+                    {t("Use the same MongoDB connection to reopen this drive on a new installation. If MongoDB was lost, use Restore backup above with your saved recovery file and key.")}
                 </p>
                 <DatabaseRestore
                     demoMode={demoMode}
@@ -434,7 +431,7 @@ export default function StorageView({
                     target="_blank"
                     rel="noopener noreferrer"
                 >
-                    Read the Recovery Guide <ExternalLink size={13} />
+                    {t("Read the Recovery Guide")} <ExternalLink size={13} />
                 </a>
             </details>
         </div>

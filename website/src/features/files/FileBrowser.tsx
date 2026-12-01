@@ -493,7 +493,7 @@ export default function FileBrowser({
                                     });
                                 }}
                             >
-                                Done
+                                {t("Done")}
                             </button>
                             <div className="toolbar-divider" />
                             {isTrash ? (
@@ -693,7 +693,7 @@ export default function FileBrowser({
                     </div>
                 ) : loading ? (
                     <div className="loading-state" role="status">
-                        <Spinner /> Loading files…
+                        <Spinner /> {t("Loading files…")}
                     </div>
                 ) : allItems.length === 0 ? (
                     <div className="empty-state">
@@ -729,7 +729,7 @@ export default function FileBrowser({
                                 className="primary-button"
                                 onClick={onUpload}
                             >
-                                <Upload size={17} /> Upload Files
+                                <Upload size={17} /> {t("Upload Files")}
                             </button>
                         )}
                     </div>
@@ -840,7 +840,7 @@ export default function FileBrowser({
                                                             setPage(0);
                                                         }}
                                                     >
-                                                        Name{" "}
+                                                        {t("Name")}{" "}
                                                         {sort === "name" &&
                                                             (order === "asc" ? (
                                                                 <ArrowUp
@@ -1046,7 +1046,7 @@ export default function FileBrowser({
                                                                                 className="file-status-label demo-files-read-only-label"
                                                                                 title={t("Read-only in the public demo")}
                                                                             >
-                                                                                Read-only
+                                                                                {t("Read-only")}
                                                                             </span>
                                                                         )}
                                                                         {!isStarred &&
@@ -1231,7 +1231,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Restore
+                                                                        {t("Restore")}
                                                                     </button>
                                                                     <button
                                                                         className="danger-text"
@@ -1251,8 +1251,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Delete
-                                                                        Permanently
+                                                                        {t("Delete Permanently")}
                                                                     </button>
                                                                 </>
                                                             ) : (
@@ -1409,8 +1408,7 @@ export default function FileBrowser({
                                                                             }
                                                                             aria-hidden="true"
                                                                         />{" "}
-                                                                        Create
-                                                                        ZIP
+                                                                        {t("Create ZIP")}
                                                                     </button>
                                                                     <button
                                                                         onClick={() =>
@@ -1446,7 +1444,7 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        Move
+                                                                        {t("Move")}
                                                                     </button>
                                                                     <button
                                                                         onClick={() =>
@@ -1500,9 +1498,12 @@ export default function FileBrowser({
                                 searchPagination.hasMore) && (
                                 <div className="pagination">
                                     <span>
-                                        Results {searchPagination.offset + 1}–
-                                        {searchPagination.offset +
-                                            allItems.length}
+                                        {t("Results {from}–{to}", {
+                                        from: searchPagination.offset + 1,
+                                        to:
+                                            searchPagination.offset +
+                                            allItems.length,
+                                    })}
                                     </span>
                                     <button
                                         type="button"
@@ -1525,12 +1526,14 @@ export default function FileBrowser({
                         {!searchPagination && allItems.length > 100 && (
                             <div className="pagination">
                                 <span>
-                                    Showing {page * 100 + 1}–
-                                    {Math.min(
-                                        (page + 1) * 100,
-                                        allItems.length,
-                                    )}{" "}
-                                    of {allItems.length}
+                                    {t("Showing {from}–{to} of {total}", {
+                                        from: page * 100 + 1,
+                                        to: Math.min(
+                                            (page + 1) * 100,
+                                            allItems.length,
+                                        ),
+                                        total: allItems.length,
+                                    })}
                                 </span>
                                 <button
                                     className="icon-button"

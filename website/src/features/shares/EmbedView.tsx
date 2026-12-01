@@ -132,21 +132,23 @@ export default function EmbedView() {
             )}
             {loading ? (
                 <p className="embed-message" role="status">
-                    <Spinner /> Loading shared {folder ? "folder" : "file"}…
+                    <Spinner />{" "}
+                    {folder
+                        ? t("Loading shared folder…")
+                        : t("Loading shared file…")}
                 </p>
             ) : error ? (
                 <div className="embed-message">
                     <h1>{t("Embed unavailable")}</h1>
                     <ErrorNotice message={error} />
                     <p>
-                        The link may have expired, been revoked, or the item
-                        may be unavailable.
+                        {t("The link may have expired, been revoked, or the item may be unavailable.")}
                     </p>
                     <button
                         className="secondary-button"
                         onClick={() => setAttempt(attempt + 1)}
                     >
-                        <RefreshCw size={16} aria-hidden="true" /> Try Again
+                        <RefreshCw size={16} aria-hidden="true" /> {t("Try Again")}
                     </button>
                 </div>
             ) : folder && !items.length ? (

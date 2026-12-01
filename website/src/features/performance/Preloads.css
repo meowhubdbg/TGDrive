@@ -47,7 +47,7 @@
     font-size: 13px;
 }
 .preload-capacity-value > span:last-child {
-    margin-left: auto;
+    margin-inline-start: auto;
     color: var(--ink);
 }
 .preloads-page .preload-capacity-tier progress,
@@ -83,7 +83,7 @@
     font-size: 13px;
 }
 .preload-capacity-header > h3 {
-    margin-right: auto;
+    margin-inline-end: auto;
 }
 .preload-capacity-header a {
     min-height: 28px;
@@ -166,7 +166,7 @@
     flex-wrap: wrap;
     gap: 4px 12px;
     min-height: 24px;
-    padding-right: 80px;
+    padding-inline-end: 80px;
 }
 .preloads-page .cached-file-heading strong {
     min-width: 0;
@@ -214,7 +214,7 @@
 .cached-file-actions {
     position: absolute;
     top: 4px;
-    right: 0;
+    inset-inline-end: 0;
     display: flex;
 }
 .cached-file-actions > .icon-button {
@@ -391,7 +391,7 @@
     .cached-file-heading {
         display: block;
         min-height: 44px;
-        padding-right: 92px;
+        padding-inline-end: 92px;
     }
     .preloads-page .cached-file-heading strong {
         display: block;

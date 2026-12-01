@@ -80,7 +80,7 @@ export default function BotModeSettings({
             </p>
             {loading ? (
                 <p role="status">
-                    <Spinner /> Loading bot settings…
+                    <Spinner /> {t("Loading bot settings…")}
                 </p>
             ) : (
                 saved && (
@@ -225,7 +225,7 @@ function FolderPicker({
             <div className="folder-picker" aria-busy={loading}>
                 {loading ? (
                     <p role="status">
-                        <Spinner /> Loading folders…
+                        <Spinner /> {t("Loading folders…")}
                     </p>
                 ) : loadError ? (
                     <>
@@ -273,7 +273,7 @@ function FolderPicker({
                     disabled={busy}
                     onClick={onClose}
                 >
-                    Cancel
+                    {t("Cancel")}
                 </button>
                 <button
                     type="button"

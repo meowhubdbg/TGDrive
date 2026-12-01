@@ -231,13 +231,13 @@ export default function PerformanceSettings({
                     target="_blank"
                     rel="noopener noreferrer"
                 >
-                    Configuration guide <ExternalLink size={14} />
+                    {t("Configuration guide")} <ExternalLink size={14} />
                 </a>
             </div>
             <div hidden={category !== "transfers"}>{uploadPreferences}</div>
             {loading ? (
                 <p className="performance-loading" role="status">
-                    <Spinner /> Loading performance settings…
+                    <Spinner /> {t("Loading performance settings…")}
                 </p>
             ) : saved && draft ? (
                 <form noValidate onSubmit={(event) => void save(event)}>
@@ -427,9 +427,7 @@ export default function PerformanceSettings({
                     >
                         <summary>{t("Advanced Telegram limits")}</summary>
                         <p>
-                            These limits share each account’s capacity. Higher
-                            values can increase cooldowns and compete with
-                            streaming.
+                            {t("These limits share each account’s capacity. Higher values can increase cooldowns and compete with streaming.")}
                         </p>
                         {numericPreferences
                             .filter((value) => value.advanced)

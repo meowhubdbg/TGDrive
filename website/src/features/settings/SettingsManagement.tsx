@@ -361,7 +361,7 @@ export default function SettingsManagement({
                         disabled={refreshingConnections}
                         onClick={() => void refreshSettings()}
                     >
-                        {refreshingConnections && <Spinner />} Check Again
+                        {refreshingConnections && <Spinner />} {t("Check Again")}
                     </button>
                 </p>
             )}
@@ -413,8 +413,7 @@ export default function SettingsManagement({
                 {row.removed ? (
                     <div className="client-removal">
                         <p>
-                            {row.label} will be removed after you save and
-                            restart.
+                            {row.label} {t(" will be removed after you save and restart.")}
                         </p>
                         <button
                             type="button"
@@ -423,7 +422,7 @@ export default function SettingsManagement({
                                 changeClient(row.key, { removed: false })
                             }
                         >
-                            <Undo2 size={16} /> Undo Removal
+                            <Undo2 size={16} /> {t("Undo Removal")}
                         </button>
                     </div>
                 ) : (
@@ -505,7 +504,7 @@ export default function SettingsManagement({
                                         })
                                     }
                                 >
-                                    <X size={16} /> Remove Client
+                                    <X size={16} /> {t("Remove Client")}
                                 </button>
                             )}
                         </div>
@@ -533,7 +532,7 @@ export default function SettingsManagement({
             {demoMode && <DemoModeNotice />}
             {loading && (
                 <div className="loading-state" role="status">
-                    <Spinner /> Loading connections…
+                    <Spinner /> {t("Loading connections…")}
                 </div>
             )}
             {error && (
@@ -602,15 +601,11 @@ export default function SettingsManagement({
                                     {t("Storage Clients")}
                                 </h2>
                                 <p>
-                                    Bots store your files. Available Premium
-                                    accounts are preferred for upload and
-                                    download speed. All accounts use the same
-                                    file split size, capped at 2000 MiB per
-                                    document.
+                                    {t("Bots store your files. Available Premium accounts are preferred for upload and download speed. All accounts use the same file split size, capped at 2000 MiB per document.")}
                                 </p>
                                 <p className="connection-summary">
-                                    {connectedClients} connected ·{" "}
-                                    {settings.clients.length} configured
+                                    {connectedClients} {t(" connected")} ·{" "}
+                                    {settings.clients.length} {t(" configured")}
                                 </p>
                             </div>
                             <div className="management-actions">
@@ -650,7 +645,7 @@ export default function SettingsManagement({
                                     }
                                     onClick={() => addClient("bot")}
                                 >
-                                    <Plus size={17} /> Add Storage Bot
+                                    <Plus size={17} /> {t("Add Storage Bot")}
                                 </button>
                                 <button
                                     type="button"
@@ -668,7 +663,7 @@ export default function SettingsManagement({
                                         setNotice("");
                                     }}
                                 >
-                                    <Plus size={17} /> Connect Premium Account
+                                    <Plus size={17} /> {t("Connect Premium Account")}
                                 </button>
                             </div>
                         </div>
@@ -827,7 +822,7 @@ export default function SettingsManagement({
                             settings.active_clients?.length > 0 && (
                                 <details className="management-running">
                                     <summary>
-                                        Currently running clients{" "}
+                                        {t("Currently running clients")}{" "}
                                         <ChevronDown size={15} />
                                     </summary>
                                     <ul>
@@ -878,7 +873,7 @@ export default function SettingsManagement({
                                         : beginEdit("api")
                                 }
                             >
-                                <Pencil size={16} /> Edit API Credentials
+                                <Pencil size={16} /> {t("Edit API Credentials")}
                             </button>
                         </div>
                         <dl className="connection-api-summary">
@@ -912,7 +907,7 @@ export default function SettingsManagement({
                                     <div className="management-fields">
                                         <div>
                                             <label htmlFor="telegram-api-id">
-                                                API ID
+                                                {t("API ID")}
                                             </label>
                                             <input
                                                 id="telegram-api-id"
@@ -980,9 +975,7 @@ export default function SettingsManagement({
                         </details>
                     </section>
                     <p className="management-caption connection-footer-note">
-                        Credentials are saved privately in MongoDB and encrypted
-                        in Telegram database backups. Keep at least one enabled
-                        bot. Verified changes apply after restart.
+                        {t("Credentials are saved privately in MongoDB and encrypted in Telegram database backups. Keep at least one enabled bot. Verified changes apply after restart.")}
                     </p>
                 </>
             )}

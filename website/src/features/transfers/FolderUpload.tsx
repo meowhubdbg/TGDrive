@@ -331,7 +331,7 @@ export default function FolderUpload({
                 </p>
                 <div className="dialog-actions">
                     <button className="secondary-button" onClick={onClose}>
-                        Close
+                        {t("Close")}
                     </button>
                     <button className="primary-button" onClick={fallback}>
                         {t("Upload Files")}
@@ -357,14 +357,16 @@ export default function FolderUpload({
                         </div>
                     </div>
                     <p className="folder-upload-destination">
-                        To <strong>{destinationName}</strong>
+                        {t("To")}{" "}<strong>{destinationName}</strong>
                     </p>
                     {plan.skipped.length > 0 && (
                         <details className="folder-upload-skipped" open>
                             <summary>
-                                {plan.skipped.length}{" "}
-                                {plan.skipped.length === 1 ? "file" : "files"}{" "}
-                                will be skipped
+                                {plan.skipped.length === 1
+                                    ? t("One file will be skipped")
+                                    : t("{count} files will be skipped", {
+                                          count: plan.skipped.length,
+                                      })}
                             </summary>
                             <ul>
                                 {plan.skipped
@@ -378,8 +380,9 @@ export default function FolderUpload({
                             </ul>
                             {plan.skipped.length > 20 && (
                                 <p>
-                                    And {plan.skipped.length - 20} more
-                                    unsupported files.
+                                    {t("And {count} more unsupported files.", {
+                                        count: plan.skipped.length - 20,
+                                    })}
                                 </p>
                             )}
                         </details>
@@ -427,7 +430,7 @@ export default function FolderUpload({
                     </button>
                 ) : (
                     <button className="primary-button" onClick={fallback}>
-                        Upload Files
+                        {t("Upload Files")}
                     </button>
                 )}
             </div>

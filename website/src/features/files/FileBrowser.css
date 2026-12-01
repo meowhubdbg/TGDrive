@@ -365,7 +365,7 @@
     display: inline-flex;
     position: absolute;
     top: 6px;
-    left: 6px;
+    inset-inline-start: 6px;
     background: var(--surface);
     border-radius: 4px;
 }
