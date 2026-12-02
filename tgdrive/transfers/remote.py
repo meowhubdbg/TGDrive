@@ -416,7 +416,10 @@ class RemoteClient:
                     url,
                     method=method,
                     body=body,
-                    headers=dict(headers or {}),
+                    headers={
+                        **dict(headers or {}),
+                        "Accept-Encoding": "identity",
+                    },
                     cancel_event=cancel_event,
                     allowed_url=allowed_url,
                 )

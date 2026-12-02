@@ -226,6 +226,13 @@ async def test_mediafire_file_manifest_and_download(tmp_path):
         and "Cookie" not in kwargs.get("headers", {})
         for _m, _u, kwargs in session.calls
     )
+    # Providers gzip metadata when allowed; the bounded fetch requires
+    # identity encoding, so it must ask for it explicitly.
+    assert all(
+        kwargs.get("headers", {}).get("Accept-Encoding") == "identity"
+        for _m, url, kwargs in session.calls
+        if "get_info.php" in url or url.endswith("/file")
+    )
 
 
 @pytest.mark.asyncio
