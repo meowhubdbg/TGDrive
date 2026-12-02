@@ -401,8 +401,15 @@ is verified against the provider SHA-256 when one is published. Signed
 provider download links are resolved just before use and never stored or
 logged. A MEGA link contains its decryption key, so the job record stores
 the source link and any password only as AES-GCM ciphertext keyed by the
-session secret; snapshots, history and logs expose neither. Restricted demo
-sessions cannot inspect or start MediaFire/MEGA imports.
+session secret; snapshots, history and logs expose neither. A provider quota
+response does not fail the job: it enters phase `quota_wait` with `retry_at`
+(epoch seconds) set to the next attempt and `current`/`total` preserved.
+Waits back off from 5 minutes, doubling to at most 1 hour, or follow a
+provider `Retry-After` up to 6 hours. The partial download is kept and
+resumed with a Range request; the wait is persisted across restarts, and
+cancelling the job removes the partial data. Large files can therefore take
+hours. Restricted demo sessions cannot inspect or start MediaFire/MEGA
+imports.
 
 </details>
 

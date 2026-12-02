@@ -93,11 +93,52 @@ _MESSAGES = {
 class FileHostError(RemoteError):
     """Safe, translatable file-host failure (never carries provider detail)."""
 
-    def __init__(self, code: str, *, status: int = 502, retryable: bool = False):
+    def __init__(
+        self,
+        code: str,
+        *,
+        status: int = 502,
+        retryable: bool = False,
+        retry_after: float | None = None,
+    ):
         self.code = code
         self.status = status
         self.retryable = retryable
+        # Seconds to wait before retrying (provider Retry-After), if given.
+        self.retry_after = retry_after
         super().__init__(_MESSAGES.get(code, _MESSAGES["provider"]))
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Parse an HTTP Retry-After value into seconds, or None if unusable."""
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        return max(0.0, float(int(value)))
+    except ValueError, OverflowError:
+        pass
+    try:
+        from datetime import UTC, datetime
+        from email.utils import parsedate_to_datetime
+
+        when = parsedate_to_datetime(value)
+        if when is None:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        return max(0.0, (when - datetime.now(UTC)).total_seconds())
+    except ValueError, TypeError, OverflowError:
+        return None
+
+
+def _retry_after_from_headers(headers) -> float | None:
+    if not headers:
+        return None
+    for name, value in headers.items():
+        if str(name).lower() == "retry-after":
+            return _parse_retry_after(str(value))
+    return None
 
 
 def _error(code: str, **kwargs: Any) -> FileHostError:
@@ -411,10 +452,20 @@ class MegaDecryptor:
     def __init__(self, key: bytes, size: int):
         self._aes_key, nonce, self._meta_mac = mega_file_key_parts(key)
         self._nonce_words = _words(nonce)
-        cipher = Cipher(algorithms.AES(self._aes_key), modes.CTR(nonce + b"\0" * 8))
-        self._decryptor = cipher.decryptor()
         self._nonce = nonce
-        self._chunks = mega_chunk_sizes(size)
+        self._size = size
+        self._reset_state(0)
+
+    def _reset_state(self, offset: int) -> None:
+        # AES-CTR counter is the nonce plus a 64-bit big-endian block
+        # counter. Resuming mid-block consumes the keystream prefix of
+        # that block by decrypting zero bytes and discarding the result.
+        counter = self._nonce + struct.pack(">Q", offset // 16)
+        cipher = Cipher(algorithms.AES(self._aes_key), modes.CTR(counter))
+        self._decryptor = cipher.decryptor()
+        if offset % 16:
+            self._decryptor.update(b"\0" * (offset % 16))
+        self._chunks = mega_chunk_sizes(self._size)
         self._chunk_index = 0
         self._chunk_remaining = self._chunks[0] if self._chunks else 0
         self._chunk_written = 0
@@ -422,7 +473,31 @@ class MegaDecryptor:
         self._mac_tail = b""
         self._file_mac = (0, 0, 0, 0)
         self._received = 0
-        self._size = size
+
+    def reset(self) -> None:
+        """Restart decryption/MAC from byte zero (server ignored Range)."""
+        self._reset_state(0)
+
+    def prepare_resume(self, path: Path, offset: int) -> None:
+        """Rebuild CTR/MAC state from the plaintext partial already on disk.
+
+        Runs in a worker thread (called via ``asyncio.to_thread``) and reads
+        the partial in bounded chunks, never whole into memory.
+        """
+        if offset < 0 or offset > self._size:
+            raise _error("integrity")
+        self._reset_state(offset)
+        remaining = offset
+        with open(path, "rb") as handle:
+            while remaining:
+                piece = handle.read(min(1024 * 1024, remaining))
+                if not piece:
+                    raise _error("integrity")
+                remaining -= len(piece)
+                self._feed_mac(piece)
+            if handle.read(1):
+                raise _error("integrity")
+        self._received = offset
 
     def _new_mac_cipher(self):
         # Chunk MAC is AES-CBC over the padded plaintext with the nonce
@@ -442,13 +517,13 @@ class MegaDecryptor:
         self._mac_tail = b""
         self._chunk_written = 0
 
-    def update(self, chunk: bytes) -> bytes:
-        plain = self._decryptor.update(chunk)
-        self._received += len(plain)
+    def _feed_mac(self, plain: bytes) -> None:
         view = memoryview(plain)
         offset = 0
         while offset < len(view):
             take = min(self._chunk_remaining, len(view) - offset)
+            if take <= 0:
+                raise _error("integrity")
             piece = bytes(view[offset : offset + take])
             offset += take
             self._chunk_remaining -= take
@@ -459,6 +534,11 @@ class MegaDecryptor:
                 self._chunk_index += 1
                 if self._chunk_index < len(self._chunks):
                     self._chunk_remaining = self._chunks[self._chunk_index]
+
+    def update(self, chunk: bytes) -> bytes:
+        plain = self._decryptor.update(chunk)
+        self._received += len(plain)
+        self._feed_mac(plain)
         return plain
 
     def finalize(self) -> None:
@@ -479,6 +559,24 @@ class _HashVerifier:
         self._expected = sha256.lower() if sha256 else None
         self._hash = hashlib.sha256()
 
+    def reset(self) -> None:
+        """Restart hashing from byte zero (server ignored Range)."""
+        self._hash = hashlib.sha256()
+
+    def prepare_resume(self, path: Path, offset: int) -> None:
+        """Rebuild the hash from the partial already on disk, in chunks."""
+        self.reset()
+        remaining = offset
+        with open(path, "rb") as handle:
+            while remaining:
+                piece = handle.read(min(1024 * 1024, remaining))
+                if not piece:
+                    raise _error("integrity")
+                remaining -= len(piece)
+                self._hash.update(piece)
+            if handle.read(1):
+                raise _error("integrity")
+
     def update(self, chunk: bytes) -> bytes:
         self._hash.update(chunk)
         return chunk
@@ -486,6 +584,12 @@ class _HashVerifier:
     def finalize(self) -> None:
         if self._expected and self._hash.hexdigest() != self._expected:
             raise _error("integrity")
+
+
+def _partial_size(partial_path: Path) -> int | None:
+    if partial_path.is_symlink() or not partial_path.is_file():
+        return None
+    return partial_path.stat().st_size
 
 
 def _safe_component(name: Any, fallback: str) -> str:
@@ -558,13 +662,37 @@ class FileHostClient:
         max_bytes: int,
         cancel_event: asyncio.Event | None = None,
         progress: ProgressCallback | None = None,
+        partial_path: Path | None = None,
     ) -> DownloadResult:
+        # A complete partial is verified and published without resolving a
+        # fresh signed link, so provider quota cannot block finished bytes.
+        complete_partial = (
+            partial_path is not None
+            and item.size <= max_bytes
+            and await asyncio.to_thread(_partial_size, partial_path) == item.size
+        )
+        if complete_partial and partial_path is not None:
+            transform = (
+                _HashVerifier(item.sha256)
+                if manifest_source == "mediafire"
+                else MegaDecryptor(item.key or b"", item.size)
+            )
+            return await self.remote.publish_complete_partial(
+                partial_path,
+                output_dir,
+                filename=item.name,
+                size=item.size,
+                transform=transform,
+                progress=progress,
+            )
+        # A fresh signed link is resolved on every call; only the partial
+        # plaintext on disk carries over between attempts.
         if manifest_source == "mediafire":
             return await self._mediafire_download(
-                item, output_dir, max_bytes, cancel_event, progress
+                item, output_dir, max_bytes, cancel_event, progress, partial_path
             )
         return await self._mega_download(
-            item, output_dir, max_bytes, cancel_event, progress
+            item, output_dir, max_bytes, cancel_event, progress, partial_path
         )
 
     async def _fetch(
@@ -610,31 +738,33 @@ class FileHostClient:
             )
         except FileHostError:
             raise
-        except RemoteError as error:
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
             raise self._map_remote_error(error) from None
         return status, response_headers, payload
 
     @staticmethod
-    def _map_remote_error(error: RemoteError) -> FileHostError:
+    def _map_remote_error(error: Exception) -> FileHostError:
         if isinstance(error, RemoteHTTPError):
-            if error.status == 509:
-                return _error("quota")
+            if error.status in {509, 429}:
+                return _error(
+                    "quota", retry_after=_parse_retry_after(error.retry_after)
+                )
             if error.status in {404, 410}:
                 return _error("not_found")
             if error.status in {401, 403}:
                 return _error("private")
-            if error.status == 429:
-                return _error("quota")
         if source_retryable(error):
             return _error("unavailable", retryable=True)
         return _error("provider")
 
     @staticmethod
-    def _check_status(status: int) -> None:
+    def _check_status(status: int, headers=None) -> None:
         if status == 200:
             return
         if status in {509, 429}:
-            raise _error("quota")
+            raise _error("quota", retry_after=_retry_after_from_headers(headers))
         if status in {404, 410}:
             raise _error("not_found")
         if status in {401, 403}:
@@ -671,12 +801,12 @@ class FileHostClient:
             f"{quote(key)}={quote(value)}" for key, value in params.items()
         )
         url = f"https://www.{_MF}.com/api/1.5/{path}?{query}&response_format=json"
-        status, payload = await self._fetch(
+        status, headers, payload = await self._fetch_with_headers(
             url,
             cancel_event=cancel_event,
             allowed_url=self._mediafire_allowed,
         )
-        self._check_status(status)
+        self._check_status(status, headers)
         try:
             data = json.loads(payload)
         except ValueError:
@@ -849,12 +979,12 @@ class FileHostClient:
 
     async def _mediafire_direct_url(self, quickkey: str, cancel_event) -> str:
         url = f"https://www.{_MF}.com/file/{quote(quickkey)}/file"
-        status, payload = await self._fetch(
+        status, headers, payload = await self._fetch_with_headers(
             url,
             cancel_event=cancel_event,
             allowed_url=self._mediafire_allowed,
         )
-        self._check_status(status)
+        self._check_status(status, headers)
         page = payload.decode("utf-8", "replace")
         if 'name="downloadp"' in page or "name='downloadp'" in page:
             raise _error("password_protected")
@@ -886,7 +1016,7 @@ class FileHostClient:
         return direct
 
     async def _mediafire_download(
-        self, item, output_dir, max_bytes, cancel_event, progress
+        self, item, output_dir, max_bytes, cancel_event, progress, partial_path=None
     ) -> DownloadResult:
         last_error: Exception | None = None
         for attempt in range(2):
@@ -903,6 +1033,7 @@ class FileHostClient:
                     progress=progress,
                     allowed_url=self._mediafire_cdn_allowed,
                     transform=_HashVerifier(item.sha256),
+                    partial_path=partial_path,
                 )
             except RemoteHTTPError as error:
                 # Signed CDN links expire; re-resolve once, never persist them.
@@ -912,7 +1043,9 @@ class FileHostClient:
                 raise self._map_remote_error(error) from None
             except FileHostError:
                 raise
-            except RemoteError as error:
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
                 raise self._map_remote_error(error) from None
         raise self._map_remote_error(last_error)  # pragma: no cover
 
@@ -971,7 +1104,7 @@ class FileHostClient:
                 break
         if challenge:
             solution = await asyncio.to_thread(_solve_hashcash, challenge)
-            status, _headers, payload = await self._fetch_with_headers(
+            status, response_headers, payload = await self._fetch_with_headers(
                 url,
                 method="POST",
                 body=body,
@@ -979,7 +1112,7 @@ class FileHostClient:
                 cancel_event=cancel_event,
                 allowed_url=self._mega_api_allowed,
             )
-        self._check_status(status)
+        self._check_status(status, response_headers)
         try:
             data = json.loads(payload)
         except ValueError:
@@ -1174,7 +1307,7 @@ class FileHostClient:
         return manifest
 
     async def _mega_download(
-        self, item, output_dir, max_bytes, cancel_event, progress
+        self, item, output_dir, max_bytes, cancel_event, progress, partial_path=None
     ) -> DownloadResult:
         if item.folder_handle:
             result = await self._mega_api(
@@ -1204,8 +1337,11 @@ class FileHostClient:
                 progress=progress,
                 allowed_url=self._mega_download_allowed,
                 transform=MegaDecryptor(item.key or b"", item.size),
+                partial_path=partial_path,
             )
         except FileHostError:
             raise
-        except RemoteError as error:
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
             raise self._map_remote_error(error) from None

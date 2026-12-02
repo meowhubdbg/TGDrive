@@ -259,6 +259,8 @@ class TransferRecord:
         deadline_keys = ["retry_at", "backup_retry_at", "lineage_retry_at"]
         if self.phase == "source_retry_wait":
             deadline_keys.append("source_retry_at")
+        if self.phase == "quota_wait":
+            deadline_keys.append("quota_retry_at")
         deadlines = [
             value
             for key in deadline_keys
@@ -287,6 +289,16 @@ class TransferRecord:
 
             result["source_attempt"] = self.context.get("source_attempt", 1)
             result["source_max_attempts"] = REMOTE_MAX_ATTEMPTS
+        if self.phase == "quota_wait":
+            # Quota waits are unbounded and do not consume the regular
+            # source attempts, so expose the quota count separately instead
+            # of a misleading "attempt x of 4".
+            quota_attempt = self.context.get("quota_attempt")
+            result["quota_attempt"] = (
+                quota_attempt
+                if type(quota_attempt) is int and quota_attempt >= 0
+                else 0
+            )
         plan = self.context.get("multipart_plan")
         if download_mode in {"full", "warm", "queued", "waiting_storage"}:
             result["download_mode"] = download_mode

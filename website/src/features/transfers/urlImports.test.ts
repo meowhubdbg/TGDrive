@@ -195,3 +195,80 @@ it("shows file-host source, counts and translated errors without raw detail", ()
     expect(failed.error).not.toContain("raw");
     expect(fileHostErrorMessage("missing_key")).toContain("decryption key");
 });
+
+it("shows a quota wait with the next attempt time, keeping progress and no error", () => {
+    vi.spyOn(Date, "now").mockReturnValue(100_000);
+    const waiting = fromJob(
+        {
+            ...job,
+            kind: "file_host",
+            source: "mega",
+            phase: "quota_wait",
+            current: 10,
+            total: 20,
+            retry_at: 100 + 30 * 60,
+            error: "raw provider detail",
+            error_code: "quota",
+        },
+        "remote",
+    );
+    expect(waiting.state).toBe("uploading");
+    expect(waiting.stage).toBe("quota_wait");
+    expect(waiting.phase).toBe(
+        "Waiting for MEGA quota · resuming automatically · next attempt in about 30 min",
+    );
+    expect(waiting.error).toBeUndefined();
+    expect(waiting.current).toBe(10);
+    expect(waiting.total).toBe(20);
+    const hours = fromJob(
+        {
+            ...job,
+            kind: "file_host",
+            source: "mediafire",
+            phase: "quota_wait",
+            current: 10,
+            total: 20,
+            retry_at: 100 + 2 * 3600,
+        },
+        "remote",
+    );
+    expect(hours.phase).toBe(
+        "Waiting for MediaFire quota · resuming automatically · next attempt in about 2 h",
+    );
+    const due = fromJob(
+        {
+            ...job,
+            kind: "file_host",
+            source: "mega",
+            phase: "quota_wait",
+            current: 10,
+            total: 20,
+            retry_at: 90,
+        },
+        "remote",
+    );
+    expect(due.phase).toBe(
+        "Waiting for MEGA quota · resuming automatically",
+    );
+    setLanguage("he");
+    try {
+        expect(
+            fromJob(
+                {
+                    ...job,
+                    kind: "file_host",
+                    source: "mega",
+                    phase: "quota_wait",
+                    current: 10,
+                    total: 20,
+                    retry_at: 100 + 30 * 60,
+                },
+                "remote",
+            ).phase,
+        ).toBe(
+            "ממתין למכסת MEGA · ימשיך אוטומטית · ניסיון הבא בעוד כ־30 דקות",
+        );
+    } finally {
+        setLanguage("en");
+    }
+});

@@ -392,10 +392,17 @@ sign; a link without it cannot be read by anyone. Password-protected MEGA
 links ask for the password in the dialog. Folders keep their structure, up
 to 10,000 items and 64 levels deep. Files are decrypted on the server while
 streaming and verified before uploading. MEGA's download quota applies to
-your server's address; when it is exhausted the import stops with a clear
-message and can be retried later. Treat a MEGA link as a secret: anyone with
+your server's address. Treat a MEGA link as a secret: anyone with
 the full link can read the file. TGDrive stores it encrypted in the job
 record and never shows it in Transfers, history or logs.
+
+If the MediaFire or MEGA quota runs out mid-import, the job does not fail:
+**Transfers** shows it waiting for quota and it resumes automatically. Waits
+start at 5 minutes and double up to 1 hour; a provider `Retry-After` can
+extend a wait to 6 hours. Bytes already downloaded are kept and the download
+continues with a Range request, and the wait survives a server restart.
+Cancel the transfer to stop it and clean up the partial download. A large
+file can therefore take hours to finish.
 
 By default, two imports receive at full speed. Others receive slowly or wait for
 a source connection/temporary disk. **Configuration → Transfer limits → URL

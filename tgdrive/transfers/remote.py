@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import ipaddress
 import logging
@@ -33,7 +34,8 @@ DEFAULT_CHUNK_SIZE = 1024 * 1024
 REMOTE_MAX_ATTEMPTS = 4
 logger = logging.getLogger(__name__)
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-_CONTENT_RANGE_RE = re.compile(r"^bytes\s+\d+-\d+/(\d+|\*)$", re.IGNORECASE)
+_CONTENT_RANGE_RE = re.compile(r"^bytes\s+(\d+)-(\d+)/(\d+|\*)$", re.IGNORECASE)
+_CONTENT_RANGE_TOTAL_RE = re.compile(r"^bytes\s+\*/(\d+)$", re.IGNORECASE)
 _UNSAFE_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _WINDOWS_RESERVED_NAMES = {
     "CON",
@@ -464,6 +466,7 @@ class RemoteClient:
         progress: ProgressCallback | None = None,
         allowed_url: Callable[[str], bool] | None = None,
         transform: Any | None = None,
+        partial_path: Path | None = None,
     ) -> DownloadResult:
         """Stream one provider download to staging without loading it in RAM.
 
@@ -472,6 +475,16 @@ class RemoteClient:
         decrypt/hash each chunk (``update(chunk) -> bytes``) and verify the
         result in ``finalize()`` before the file is published. A single
         attempt is made; callers re-resolve provider links between retries.
+
+        With ``partial_path``, an existing partial file is resumed with a
+        ``Range`` request when it is smaller than ``expected_size`` and is
+        kept on disk across failures (quota, HTTP, disconnect, cancel) so a
+        later attempt can continue; it is deleted only when a failure proves
+        it invalid (integrity, oversize). A complete partial is verified and
+        published without any network request. ``transform`` may implement
+        ``prepare_resume(path, offset)`` to rebuild state from the partial
+        plaintext and ``reset()`` for a server that ignores ``Range`` and
+        restarts from byte zero.
         """
         limit = self.max_bytes if max_bytes is None else max_bytes
         if expected_size is not None:
@@ -496,6 +509,7 @@ class RemoteClient:
                             progress=progress,
                             allowed_url=allowed_url,
                             transform=transform,
+                            partial_path=partial_path,
                         )
                     finally:
                         self._download_ticket.reset(token)
@@ -515,66 +529,186 @@ class RemoteClient:
         progress: ProgressCallback | None,
         allowed_url: Callable[[str], bool] | None,
         transform: Any | None,
+        partial_path: Path | None = None,
     ) -> DownloadResult:
         response = None
         temp_path: Path | None = None
         temp_file: Any = None
         final_url = url
+        # A partial is deleted only when a failure proves its bytes invalid
+        # (integrity/oversize); quota, HTTP, network and cancel keep it.
+        invalidate_partial = False
         try:
+            offset = 0
+            if partial_path is not None:
+                offset = await asyncio.to_thread(self._prepare_partial, partial_path)
+                if offset > limit:
+                    invalidate_partial = True
+                    raise RemoteTooLarge(limit, offset)
+                if expected_size is not None and offset > expected_size:
+                    invalidate_partial = True
+                    raise RemoteProtocolError(
+                        "partial download is larger than its metadata"
+                    )
+                if expected_size is not None and offset == expected_size:
+                    # Complete partial: verify and publish, no network.
+                    return await self._publish_complete_partial(
+                        partial_path,
+                        output_dir,
+                        filename=filename,
+                        size=offset,
+                        transform=transform,
+                        progress=progress,
+                    )
             request_headers = {"Accept-Encoding": "identity", **dict(headers or {})}
+            if offset:
+                request_headers["Range"] = f"bytes={offset}-"
             response, final_url = await self._request_following_redirects(
                 url,
                 headers=request_headers,
                 cancel_event=cancel_event,
                 allowed_url=allowed_url,
             )
-            if response.status != 200:
+            if response.status == 416 and offset:
+                total = self._content_range_total(response.headers)
+                if total is not None and total == offset:
+                    return await self._publish_complete_partial(
+                        partial_path,
+                        output_dir,
+                        filename=filename,
+                        size=offset,
+                        transform=transform,
+                        progress=progress,
+                        url=final_url,
+                    )
+                if total is not None and total < offset:
+                    invalidate_partial = True
+                    raise RemoteProtocolError(
+                        "partial download is larger than the remote file"
+                    )
+                raise RemoteHTTPError(
+                    response.status,
+                    final_url,
+                    retry_after=self._header(response.headers, "Retry-After"),
+                )
+            if response.status not in (200, 206):
                 raise RemoteHTTPError(
                     response.status,
                     final_url,
                     retry_after=self._header(response.headers, "Retry-After"),
                 )
             self._require_identity_encoding(response.headers)
-            declared_size = self._declared_size(response.status, response.headers)
-            self._enforce_size(declared_size, limit)
-            if (
-                expected_size is not None
-                and declared_size is not None
-                and declared_size != expected_size
-            ):
-                raise RemoteProtocolError(
-                    "provider download size does not match its metadata"
+            segment_end: int | None = None
+            if response.status == 206:
+                if not offset:
+                    raise RemoteProtocolError(
+                        "provider sent a partial response without a Range request"
+                    )
+                start, segment_end, declared_size = self._parse_content_range(
+                    response.headers
                 )
+                if start != offset:
+                    raise RemoteProtocolError("provider resumed at the wrong offset")
+                if (
+                    expected_size is not None
+                    and declared_size is not None
+                    and declared_size != expected_size
+                ):
+                    raise RemoteProtocolError(
+                        "provider download size does not match its metadata"
+                    )
+                content_length = self._content_length(response.headers)
+                if (
+                    content_length is not None
+                    and content_length != segment_end - start + 1
+                ):
+                    raise RemoteProtocolError(
+                        "provider partial response length is inconsistent"
+                    )
+            else:
+                # A 200 to a Range request restarts from byte zero in the
+                # same attempt: the partial is truncated below and the
+                # transform (not yet fed) is reset.
+                declared_size = self._declared_size(response.status, response.headers)
+                if (
+                    expected_size is not None
+                    and declared_size is not None
+                    and declared_size != expected_size
+                ):
+                    raise RemoteProtocolError(
+                        "provider download size does not match its metadata"
+                    )
+                if offset:
+                    offset = 0
+                    if transform is not None and hasattr(transform, "reset"):
+                        transform.reset()
+            self._enforce_size(declared_size, limit)
+            total_size = expected_size if expected_size is not None else declared_size
             content_type = self._header(response.headers, "Content-Type")
             chosen_name = safe_filename(None, filename, content_type)
             output_dir = await asyncio.to_thread(self._prepare_output_dir, output_dir)
             final_path = output_dir / chosen_name
-            temp_file = tempfile.NamedTemporaryFile(  # noqa: SIM115
-                mode="wb",
-                prefix=f".{chosen_name}.",
-                suffix=".part",
-                dir=output_dir,
-                delete=False,
-            )
-            temp_path = Path(temp_file.name)
-            downloaded = 0
-            await self._report_progress(progress, 0, expected_size)
+            if partial_path is not None:
+                if (
+                    offset
+                    and transform is not None
+                    and not hasattr(transform, "prepare_resume")
+                ):
+                    raise RemoteProtocolError(
+                        "transform cannot resume a partial download"
+                    )
+                if (
+                    offset
+                    and transform is not None
+                    and hasattr(transform, "prepare_resume")
+                ):
+                    await asyncio.to_thread(
+                        transform.prepare_resume, partial_path, offset
+                    )
+                temp_file = await asyncio.to_thread(
+                    self._open_partial, partial_path, offset
+                )
+                temp_path = partial_path
+            else:
+                temp_file = tempfile.NamedTemporaryFile(  # noqa: SIM115
+                    mode="wb",
+                    prefix=f".{chosen_name}.",
+                    suffix=".part",
+                    dir=output_dir,
+                    delete=False,
+                )
+                temp_path = Path(temp_file.name)
+            downloaded = offset
+            await self._report_progress(progress, downloaded, total_size)
             while True:
                 chunk = await self._read_chunk(response.content, cancel_event)
                 if not chunk:
                     break
-                downloaded += len(chunk)
-                self._enforce_size(downloaded, limit)
-                if expected_size is not None and downloaded > expected_size:
+                if downloaded + len(chunk) > limit:
+                    invalidate_partial = True
+                    raise RemoteTooLarge(limit, downloaded + len(chunk))
+                if (
+                    expected_size is not None
+                    and downloaded + len(chunk) > expected_size
+                ):
+                    invalidate_partial = True
                     raise RemoteProtocolError(
                         "provider download is larger than its metadata"
                     )
+                if segment_end is not None and downloaded + len(chunk) > (
+                    segment_end + 1
+                ):
+                    invalidate_partial = True
+                    raise RemoteProtocolError(
+                        "provider sent more than its partial response promised"
+                    )
+                downloaded += len(chunk)
                 output = transform.update(chunk) if transform is not None else chunk
                 if output:
                     await self._disk_io(
                         self._write_chunk, temp_file, output, output_dir
                     )
-                await self._report_progress(progress, downloaded, expected_size)
+                await self._report_progress(progress, downloaded, total_size)
             if expected_size is not None and downloaded != expected_size:
                 raise RemoteIncompleteResponse(
                     f"provider stream ended at {downloaded} of {expected_size} bytes"
@@ -582,6 +716,19 @@ class RemoteClient:
             if declared_size is not None and downloaded != declared_size:
                 raise RemoteIncompleteResponse(
                     f"provider stream ended at {downloaded} of {declared_size} bytes"
+                )
+            if segment_end is not None and downloaded != segment_end + 1:
+                raise RemoteIncompleteResponse(
+                    f"provider stream ended at {downloaded} of {segment_end + 1} bytes"
+                )
+            if (
+                segment_end is not None
+                and declared_size is None
+                and expected_size is None
+            ):
+                # Unknown total: the segment may not reach end of file.
+                raise RemoteIncompleteResponse(
+                    "provider partial response omitted the total size"
                 )
             if transform is not None:
                 transform.finalize()
@@ -600,14 +747,161 @@ class RemoteClient:
                 size=downloaded,
                 content_type=(content_type.split(";", 1)[0] if content_type else None),
             )
-        except BaseException:
+        except BaseException as error:
+            if getattr(error, "code", None) == "integrity":
+                invalidate_partial = True
             if temp_file is not None:
+                if partial_path is not None and not invalidate_partial:
+                    # Keep the partial durable for a later resume attempt.
+                    with contextlib.suppress(BaseException):
+                        await self._disk_io(self._flush_fsync, temp_file)
                 temp_file.close()
-            if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
+            if temp_path is not None and (partial_path is None or invalidate_partial):
+                await asyncio.to_thread(temp_path.unlink, missing_ok=True)
+            elif partial_path is not None and invalidate_partial:
+                await asyncio.to_thread(partial_path.unlink, missing_ok=True)
             raise
         finally:
             await self._release_response(response)
+
+    async def publish_complete_partial(
+        self,
+        partial_path: Path,
+        output_dir: Path,
+        *,
+        filename: str,
+        size: int,
+        transform: Any | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> DownloadResult:
+        """Verify a complete partial and publish it without the network.
+
+        Lets callers skip resolving a fresh provider link (which may itself
+        be quota-blocked) when every byte is already on disk.
+        """
+        return await self._publish_complete_partial(
+            partial_path,
+            output_dir,
+            filename=filename,
+            size=size,
+            transform=transform,
+            progress=progress,
+        )
+
+    async def _publish_complete_partial(
+        self,
+        partial_path: Path,
+        output_dir: Path,
+        *,
+        filename: str,
+        size: int,
+        transform: Any | None,
+        progress: ProgressCallback | None,
+        url: str = "",
+    ) -> DownloadResult:
+        """Verify a complete partial and publish it without the network."""
+        actual = await asyncio.to_thread(self._prepare_partial, partial_path)
+        if actual != size:
+            raise RemoteProtocolError("partial download size changed")
+        try:
+            if transform is not None:
+                if size and not hasattr(transform, "prepare_resume"):
+                    raise RemoteProtocolError(
+                        "transform cannot verify a partial download"
+                    )
+                if size and hasattr(transform, "prepare_resume"):
+                    await asyncio.to_thread(
+                        transform.prepare_resume, partial_path, size
+                    )
+                transform.finalize()
+        except BaseException as error:
+            if getattr(error, "code", None) == "integrity":
+                await asyncio.to_thread(partial_path.unlink, missing_ok=True)
+            raise
+        chosen_name = safe_filename(None, filename, None)
+        output_dir = await asyncio.to_thread(self._prepare_output_dir, output_dir)
+        final_path = output_dir / chosen_name
+        await self._report_progress(progress, size, size)
+        await asyncio.to_thread(self._fsync_file, partial_path)
+        await self._disk_io(
+            self._publish_temp, partial_path, final_path, overwrite=True
+        )
+        return DownloadResult(
+            path=final_path,
+            url=url,
+            filename=chosen_name,
+            size=size,
+            content_type=None,
+        )
+
+    @staticmethod
+    def _prepare_partial(partial_path: Path) -> int:
+        """Create the partial if needed and return its current size."""
+        partial_path.parent.mkdir(parents=True, exist_ok=True)
+        if partial_path.is_symlink() or (
+            partial_path.exists() and not partial_path.is_file()
+        ):
+            # Never follow a planted link out of staging.
+            if partial_path.is_symlink():
+                partial_path.unlink()
+            else:
+                raise RemoteProtocolError("partial download path is not a file")
+        if not partial_path.exists():
+            partial_path.touch()
+            return 0
+        return partial_path.stat().st_size
+
+    @staticmethod
+    def _open_partial(partial_path: Path, offset: int) -> Any:
+        handle = open(partial_path, "r+b")  # noqa: SIM115
+        if offset:
+            handle.seek(offset)
+        else:
+            handle.truncate(0)
+        return handle
+
+    @staticmethod
+    def _flush_fsync(handle: Any) -> None:
+        handle.flush()
+        os.fsync(handle.fileno())
+
+    @staticmethod
+    def _fsync_file(path: Path) -> None:
+        with open(path, "r+b") as handle:
+            os.fsync(handle.fileno())
+
+    @classmethod
+    def _parse_content_range(
+        cls, headers: Mapping[str, str]
+    ) -> tuple[int, int, int | None]:
+        value = cls._header(headers, "Content-Range")
+        match = _CONTENT_RANGE_RE.fullmatch(value.strip()) if value else None
+        if match is None:
+            raise RemoteProtocolError("provider partial response lacks Content-Range")
+        start, end = int(match.group(1)), int(match.group(2))
+        total = None if match.group(3) == "*" else int(match.group(3))
+        if end < start or (total is not None and end >= total):
+            raise RemoteProtocolError("provider Content-Range is invalid")
+        return start, end, total
+
+    @classmethod
+    def _content_range_total(cls, headers: Mapping[str, str]) -> int | None:
+        value = cls._header(headers, "Content-Range")
+        match = _CONTENT_RANGE_TOTAL_RE.fullmatch(value.strip()) if value else None
+        return int(match.group(1)) if match else None
+
+    @classmethod
+    def _content_length(cls, headers: Mapping[str, str]) -> int | None:
+        value = cls._header(headers, "Content-Length")
+        if value is None:
+            return None
+        try:
+            length = int(value)
+        except ValueError as error:
+            raise RemoteProtocolError("invalid Content-Length header") from error
+        if length < 0:
+            raise RemoteProtocolError("negative Content-Length header")
+        return length
 
     async def download(
         self,
@@ -1126,8 +1420,8 @@ class RemoteClient:
         content_range = cls._header(headers, "Content-Range")
         if content_range:
             match = _CONTENT_RANGE_RE.fullmatch(content_range.strip())
-            if match and match.group(1) != "*":
-                return int(match.group(1))
+            if match and match.group(3) != "*":
+                return int(match.group(3))
         if status == 200:
             content_length = cls._header(headers, "Content-Length")
             if content_length is not None:

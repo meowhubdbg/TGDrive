@@ -898,8 +898,8 @@ export function BatchTransfer({
                         </strong>
                         {hasFolder && (
                             <span className="transfer-batch-count">
-                                {batch.count}{" "}
-                                {batch.count === 1 ? "file" : "files"}
+                                {batch.count}
+                                {batch.count === 1 ? t(" file") : t(" files")}
                             </span>
                         )}
                     </button>
@@ -1106,7 +1106,9 @@ export function BatchTransfer({
                             className="text-button transfer-show-more"
                             onClick={() => setLimit((value) => value + 20)}
                         >
-                            Show more ({filtered.length - limit} remaining)
+                            {t("Show more ({count} remaining)", {
+                                count: filtered.length - limit,
+                            })}
                         </button>
                     )}
                 </div>
@@ -1500,6 +1502,7 @@ export function TransferMetrics({
             "retry_wait",
             "source_retry_wait",
             "waiting_for_telegram",
+            "quota_wait",
         ].includes(item.stage || "")
             ? remainingBytesHint(meter.current, meter.total)
             : "";
@@ -1533,9 +1536,11 @@ export function TransferMetrics({
             )}
             {details.timing === "waiting" && (
                 <span className="transfer-timing-state">
-                    {item.stage === "source_retry_wait"
-                        ? t("Waiting to retry source")
-                        : t("Waiting for Telegram")}
+                    {item.stage === "quota_wait"
+                        ? t("Waiting for quota")
+                        : item.stage === "source_retry_wait"
+                          ? t("Waiting to retry source")
+                          : t("Waiting for Telegram")}
                 </span>
             )}
             {details.timing === "finishing" && (

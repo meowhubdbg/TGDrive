@@ -346,6 +346,23 @@ export function fileHostErrorMessage(code: string | null | undefined): string {
             return t("The provider returned an unexpected response. Retry later.");
     }
 }
+function quotaWaitPhase(job: Job, sourceName: string): string {
+    const base = t("Waiting for {source} quota · resuming automatically", {
+        source: sourceName,
+    });
+    if (!job.retry_at || !Number.isFinite(job.retry_at)) return base;
+    const seconds = job.retry_at - Date.now() / 1000;
+    if (seconds <= 0) return base;
+    // Whole minutes/hours only: a second-level countdown would imply a
+    // precision the provider quota does not have.
+    const minutes = Math.ceil(seconds / 60);
+    if (minutes === 1) return base + t(" · next attempt in about a minute");
+    if (minutes < 60)
+        return base + t(" · next attempt in about {minutes} min", { minutes });
+    const hours = Math.round((minutes / 60) * 10) / 10;
+    if (hours === 1) return base + t(" · next attempt in about an hour");
+    return base + t(" · next attempt in about {hours} h", { hours });
+}
 export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
     const state: TransferState =
         job.status === "completed"
@@ -488,11 +505,13 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
             phase = t("Imported from {source}", { source: sourceName }) + summary;
         else if (state === "uploading") {
             phase =
-                job.phase === "checking_source"
-                    ? t("Checking {source}…", { source: sourceName })
-                    : job.phase === "source_retry_wait"
-                      ? t("Source interrupted · retrying automatically")
-                      : t("Importing from {source}", { source: sourceName });
+                job.phase === "quota_wait"
+                    ? quotaWaitPhase(job, sourceName)
+                    : job.phase === "checking_source"
+                      ? t("Checking {source}…", { source: sourceName })
+                      : job.phase === "source_retry_wait"
+                        ? t("Source interrupted · retrying automatically")
+                        : t("Importing from {source}", { source: sourceName });
             if (counts && counts.total > 1)
                 phase +=
                     " · " + counts.completed + "/" + counts.total + t(" files");
@@ -570,23 +589,26 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         current: job.current ?? 0,
         total: job.total ?? 0,
         error:
-            (job.kind === "file_host" ||
-                job.source === "mediafire" ||
-                job.source === "mega") &&
-            job.error
-                ? fileHostErrorMessage(job.error_code)
-                : job.kind === "google_drive" && job.error
-                ? job.google_files
-                    ? t(
-                          "{completed} imported · {skipped} skipped · {failed} failed",
-                          {
-                              completed: job.google_files.completed,
-                              skipped: job.google_files.skipped,
-                              failed: job.google_files.failed,
-                          },
-                      )
-                    : t("Google Drive import failed")
-                : job.error || undefined,
+            // A quota wait is not a failure: never surface an error for it.
+            job.phase === "quota_wait"
+                ? undefined
+                : (job.kind === "file_host" ||
+                        job.source === "mediafire" ||
+                        job.source === "mega") &&
+                      job.error
+                  ? fileHostErrorMessage(job.error_code)
+                  : job.kind === "google_drive" && job.error
+                    ? job.google_files
+                        ? t(
+                              "{completed} imported · {skipped} skipped · {failed} failed",
+                              {
+                                  completed: job.google_files.completed,
+                                  skipped: job.google_files.skipped,
+                                  failed: job.google_files.failed,
+                              },
+                          )
+                        : t("Google Drive import failed")
+                    : job.error || undefined,
         stage: job.phase,
         serverStatus: job.status,
         speedBytesPerSecond: job.speed_bytes_per_second,
@@ -759,7 +781,7 @@ export class TransferManager {
                 t("Your browser could not read transfer recovery information. Keep this tab open until device transfers finish.");
             if (!this.persisted.has(item.key)) return true;
             throw new Error(
-                "Your browser could not read this transfer's recovery information. Restore browser storage access before resuming or cancelling it.",
+                t("Your browser could not read this transfer's recovery information. Restore browser storage access before resuming or cancelling it."),
             );
         }
         if (!saved) {
@@ -768,7 +790,7 @@ export class TransferManager {
                 this.recoveryWarning =
                     t("Some transfer recovery information could not be loaded. Valid saved transfers are still available.");
                 throw new Error(
-                    "This transfer's saved recovery information is unreadable. Keep this tab open and restore browser storage before resuming or cancelling it.",
+                    t("This transfer's saved recovery information is unreadable. Keep this tab open and restore browser storage before resuming or cancelling it."),
                 );
             }
             item.controller?.abort();

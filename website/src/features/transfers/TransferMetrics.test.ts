@@ -63,4 +63,21 @@ describe("visible transfer timing", () => {
             "Finishing this stage",
         );
     });
+    it("treats a quota wait as waiting, without speed, ETA or a remaining hint", () => {
+        const html = render(
+            {
+                stage: "quota_wait",
+                current: 1024 * 1024 - 1024,
+                etaSeconds: 30,
+            },
+            10 * 60 * 1000,
+        );
+        expect(html).toContain("Waiting for quota");
+        expect(html).toContain('data-timing="waiting"');
+        expect(html).not.toContain("No recent progress");
+        expect(html).not.toContain("KB/s");
+        expect(html).not.toContain("About");
+        expect(html).not.toContain("remaining");
+        expect(html).not.toContain("Telegram");
+    });
 });

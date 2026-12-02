@@ -68,6 +68,40 @@ _MEDIA_ATTRIBUTES = (
     "voice",
     "video_note",
 )
+# Provider quota waits are unbounded: the first wait is five minutes, the
+# backoff doubles up to an hour, and a larger provider Retry-After is
+# honoured up to six hours.  Module-level so tests can monkeypatch them.
+QUOTA_RETRY_INITIAL_SECONDS = 300.0
+QUOTA_RETRY_MAX_SECONDS = 3600.0
+QUOTA_RETRY_AFTER_MAX_SECONDS = 21600.0
+
+
+def _quota_retry_delay(attempt: int, retry_after: Any) -> float:
+    """Backoff for the 1-based quota attempt, honouring a larger Retry-After."""
+    delay = min(QUOTA_RETRY_INITIAL_SECONDS, QUOTA_RETRY_MAX_SECONDS)
+    for _ in range(min(max(attempt - 1, 0), 64)):
+        if delay >= QUOTA_RETRY_MAX_SECONDS:
+            break
+        delay = min(QUOTA_RETRY_MAX_SECONDS, delay * 2)
+    if (
+        type(retry_after) in (int, float)
+        and math.isfinite(retry_after)
+        and retry_after > 0
+    ):
+        delay = max(delay, min(float(retry_after), QUOTA_RETRY_AFTER_MAX_SECONDS))
+    return delay
+
+
+def _path_size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _discard_partials(directory: Path) -> None:
+    for partial in directory.glob("*.part"):
+        partial.unlink(missing_ok=True)
 
 
 class TransferError(RuntimeError):
@@ -401,19 +435,24 @@ class TransferManager:
         parsed,
         password: str | None,
         cancel_event: asyncio.Event | None = None,
+        quota_wait: Callable[[FileHostError], Awaitable[None]] | None = None,
     ) -> HostManifest:
-        last_error: FileHostError | None = None
-        for attempt in range(1, REMOTE_MAX_ATTEMPTS + 1):
+        # Quota waits (when the pipeline supplies a handler) are unbounded
+        # and never consume one of the regular retry attempts.
+        attempt = 1
+        while True:
             try:
                 return await self.file_hosts.manifest(
                     parsed, password=password, cancel_event=cancel_event
                 )
             except FileHostError as error:
+                if error.code == "quota" and quota_wait is not None:
+                    await quota_wait(error)
+                    continue
                 if not error.retryable or attempt == REMOTE_MAX_ATTEMPTS:
                     raise
-                last_error = error
                 await self._file_host_wait(2.0**attempt, cancel_event)
-        raise last_error  # pragma: no cover
+                attempt += 1
 
     @staticmethod
     async def _file_host_wait(delay: float, cancel_event: asyncio.Event | None) -> None:
@@ -1042,18 +1081,22 @@ class TransferManager:
         return path
 
     async def _reserve_file_host_staging(
-        self, record: TransferRecord, size: int
+        self, record: TransferRecord, size: int, written: int = 0
     ) -> None:
         while True:
             if record.cancel_event.is_set():
                 raise TransferCancelled("Transfer cancelled")
             try:
-                check_staging(self.settings, self, size, exclude=record.id)
+                check_staging(
+                    self.settings, self, size, exclude=record.id, written=written
+                )
                 break
             except StorageUnavailable:
                 record.context["download_mode"] = "waiting_storage"
                 await self._file_host_wait(1.0, record.cancel_event)
-        record.context.update(staging_size=size, staging_written=0)
+        # A resumed partial already occupies ``written`` bytes; never reset
+        # the claim progress to zero.
+        record.context.update(staging_size=size, staging_written=written)
         record.context.pop("download_mode", None)
         await self.registry.persist(record)
 
@@ -1072,17 +1115,93 @@ class TransferManager:
         downloaded_bytes = 0
         total_bytes = 0
         manifest: HostManifest | None = None
+        active_item = False
 
-        def sync_context() -> None:
+        def context_int(key: str) -> int:
+            value = record.context.get(key)
+            return value if type(value) is int and value >= 0 else 0
+
+        def sync_context(*, preserve_staging: bool | None = None) -> None:
+            if preserve_staging is None:
+                # An active item, a quota wait, or a resumable partial owns
+                # the staging claim; only item/job end releases it.
+                preserve_staging = (
+                    active_item
+                    or record.phase == "quota_wait"
+                    or bool(record.context.get("file_host_partial_key"))
+                )
+            if manifest is None:
+                # Before the manifest is known (including a quota wait on
+                # recovery) keep the journalled counts instead of zeroing
+                # the progress the user already sees.
+                total_files = context_int("file_host_total_files")
+                skipped_files = context_int("file_host_skipped_files")
+                failed_files = context_int("file_host_failed_files")
+                saved_errors = record.context.get("file_host_errors")
+                shown_errors = (
+                    list(saved_errors)[-50:] if isinstance(saved_errors, list) else []
+                )
+            else:
+                total_files = len(manifest.files)
+                skipped_files = skipped
+                failed_files = failed
+                shown_errors = errors[-50:]
             record.context.update(
-                file_host_total_files=len(manifest.files) if manifest else 0,
+                file_host_total_files=total_files,
                 file_host_completed_files=completed,
-                file_host_skipped_files=skipped,
-                file_host_failed_files=failed,
-                file_host_errors=errors[-50:],
+                file_host_skipped_files=skipped_files,
+                file_host_failed_files=failed_files,
+                file_host_errors=shown_errors,
                 file_host_completed_keys=sorted(completed_keys),
-                staging_size=0,
-                staging_written=0,
+                staging_size=(context_int("staging_size") if preserve_staging else 0),
+                staging_written=(
+                    context_int("staging_written") if preserve_staging else 0
+                ),
+            )
+
+        async def quota_wait(
+            error: FileHostError,
+            *,
+            resume_phase: str,
+            partial_path: Path | None = None,
+            base_bytes: int = 0,
+        ) -> None:
+            """Park in quota_wait with backoff; never a failure, never counted.
+
+            The wait runs outside ``download_file`` so it holds no scheduler
+            slot, and ``_file_host_wait`` makes manual cancellation immediate.
+            """
+            attempt = context_int("quota_attempt") + 1
+            delay = _quota_retry_delay(attempt, getattr(error, "retry_after", None))
+            record.context["quota_attempt"] = attempt
+            record.context["quota_retry_at"] = time.time() + delay
+            record.context.pop("source_retry_at", None)
+            current, total = record.current, record.total
+            if partial_path is not None:
+                partial_size = await asyncio.to_thread(_path_size, partial_path)
+                record.context["staging_size"] = context_int(
+                    "file_host_partial_size"
+                ) or context_int("staging_size")
+                record.context["staging_written"] = partial_size
+                current = base_bytes + partial_size
+                total = max(total_bytes, current)
+            sync_context(preserve_staging=True)
+            await self.registry.update(
+                record.id,
+                phase="quota_wait",
+                current=current,
+                total=total,
+                error=None,
+            )
+            await self._file_host_wait(delay, record.cancel_event)
+            if record.cancel_event.is_set():
+                raise TransferCancelled("Transfer cancelled")
+            await self.registry.update(
+                record.id,
+                phase=resume_phase,
+                current=record.current,
+                total=record.total,
+                error=None,
             )
 
         try:
@@ -1095,6 +1214,29 @@ class TransferManager:
                 raise TransferCancelled("Transfer destination is unavailable")
             if self._check_upload_allowed is not None:
                 self._check_upload_allowed()
+            # Restart recovery: a future quota deadline is honoured before
+            # any provider attempt (manifest or download); a past one means
+            # try immediately.  Current/total are preserved, never reset.
+            quota_retry_at = record.context.get("quota_retry_at")
+            if (
+                type(quota_retry_at) in (int, float)
+                and math.isfinite(quota_retry_at)
+                and quota_retry_at > time.time()
+            ):
+                sync_context(preserve_staging=True)
+                await self.registry.update(
+                    record.id,
+                    status=TransferStatus.RUNNING,
+                    phase="quota_wait",
+                    current=record.current,
+                    total=record.total,
+                    error=None,
+                )
+                await self._file_host_wait(
+                    quota_retry_at - time.time(), record.cancel_event
+                )
+                if record.cancel_event.is_set():
+                    raise TransferCancelled("Transfer cancelled")
             await self.registry.update(
                 record.id, status=TransferStatus.RUNNING, phase="checking_source"
             )
@@ -1103,15 +1245,50 @@ class TransferManager:
             if parsed is None:
                 raise FileHostError("invalid_link", status=400)
             manifest = await self._file_host_manifest(
-                parsed, password, record.cancel_event
+                parsed,
+                password,
+                record.cancel_event,
+                quota_wait=lambda error: quota_wait(
+                    error, resume_phase="checking_source"
+                ),
             )
             errors.extend(manifest.errors)
             skipped += len(manifest.errors)
             total_bytes = manifest.total_size
             record.context["name"] = manifest.name
+            if not record.context.get("file_host_partial_key"):
+                # The manifest stage recovered; a later download quota is a
+                # fresh episode.  With a partial present the quota was in
+                # the download stage, so its backoff continues until that
+                # download succeeds.
+                record.context.pop("quota_attempt", None)
+                record.context.pop("quota_retry_at", None)
             sync_context()
+            # Recovery progress is completed bytes plus the resumable
+            # partial, not zero.
+            downloaded_bytes = sum(
+                item.size
+                for item in manifest.files
+                if item.completion_key in completed_keys
+            )
+            partial_bytes = 0
+            partial_key = record.context.get("file_host_partial_key")
+            for index, item in enumerate(manifest.files):
+                if (
+                    item.completion_key == partial_key
+                    and item.completion_key not in completed_keys
+                    and record.context.get("file_host_partial_size") == item.size
+                ):
+                    partial_bytes = await asyncio.to_thread(
+                        _path_size, staging_dir / f"{index}.part"
+                    )
+                    break
+            initial_current = downloaded_bytes + partial_bytes
             await self.registry.update(
-                record.id, phase="downloading", current=0, total=total_bytes
+                record.id,
+                phase="downloading",
+                current=initial_current,
+                total=max(total_bytes, initial_current),
             )
             for folders in manifest.folders:
                 await self._ensure_import_folder(destination, folders)
@@ -1121,7 +1298,7 @@ class TransferManager:
                 if record.cancel_event.is_set():
                     raise TransferCancelled("Transfer cancelled")
                 if item.completion_key in completed_keys:
-                    downloaded_bytes += item.size
+                    # Already counted in downloaded_bytes after the manifest.
                     continue
                 if item.size == 0:
                     skipped += 1
@@ -1144,11 +1321,38 @@ class TransferManager:
                     )
                     continue
                 staged = staging_dir / f"{index}.download"
+                partial_path = staging_dir / f"{index}.part"
+                result = None
+                child = None
+                shutdown = False
                 try:
                     dest = await self._ensure_import_folder(destination, item.folders)
-                    await self._reserve_file_host_staging(record, item.size)
-                    result = None
-                    for attempt in range(1, REMOTE_MAX_ATTEMPTS + 1):
+                    if (
+                        record.context.get("file_host_partial_key")
+                        != item.completion_key
+                        or record.context.get("file_host_partial_size") != item.size
+                    ):
+                        # A partial from another item/size must never resume
+                        # into this file.
+                        await asyncio.to_thread(_discard_partials, staging_dir)
+                        partial_written = 0
+                    else:
+                        partial_written = await asyncio.to_thread(
+                            _path_size, partial_path
+                        )
+                    record.context["file_host_partial_key"] = item.completion_key
+                    record.context["file_host_partial_size"] = item.size
+                    record.context["staging_size"] = item.size
+                    record.context["staging_written"] = partial_written
+                    active_item = True
+                    await self.registry.persist(record)
+                    await self._reserve_file_host_staging(
+                        record, item.size, written=partial_written
+                    )
+                    # Quota waits loop without touching ``attempt``; only
+                    # other retryable errors consume the regular attempts.
+                    attempt = 1
+                    while True:
                         record.context["source_attempt"] = attempt
                         await asyncio.to_thread(staged.unlink, missing_ok=True)
 
@@ -1174,23 +1378,51 @@ class TransferManager:
                                 max_bytes=limit,
                                 cancel_event=record.cancel_event,
                                 progress=progress,
+                                partial_path=partial_path,
                             )
                             break
                         except FileHostError as error:
+                            if error.code == "quota":
+                                await quota_wait(
+                                    error,
+                                    resume_phase="downloading",
+                                    partial_path=partial_path,
+                                    base_bytes=downloaded_bytes,
+                                )
+                                continue
                             if not error.retryable or attempt == REMOTE_MAX_ATTEMPTS:
                                 raise
+                            partial_size = await asyncio.to_thread(
+                                _path_size, partial_path
+                            )
+                            record.context["staging_written"] = partial_size
                             record.context["source_retry_at"] = (
                                 time.time() + 2.0**attempt
                             )
                             await self.registry.update(
-                                record.id, phase="source_retry_wait", error=None
+                                record.id,
+                                phase="source_retry_wait",
+                                current=downloaded_bytes + partial_size,
+                                total=max(total_bytes, downloaded_bytes + partial_size),
+                                error=None,
                             )
                             await self._file_host_wait(
                                 2.0**attempt, record.cancel_event
                             )
+                            if record.cancel_event.is_set():
+                                raise TransferCancelled("Transfer cancelled") from None
                             record.context.pop("source_retry_at", None)
-                            await self.registry.update(record.id, phase="downloading")
+                            await self.registry.update(
+                                record.id,
+                                phase="downloading",
+                                current=record.current,
+                                total=record.total,
+                            )
+                            attempt += 1
                     assert result is not None
+                    record.context.pop("quota_attempt", None)
+                    record.context.pop("quota_retry_at", None)
+                    record.context.pop("source_retry_at", None)
                     downloaded_bytes += result.size
                     child = await self.enqueue_upload(
                         result.path,
@@ -1219,6 +1451,12 @@ class TransferManager:
                             }
                         )
                     await asyncio.to_thread(result.path.unlink, missing_ok=True)
+                except asyncio.CancelledError:
+                    # Shutdown (no manual cancel) must preserve the partial
+                    # and staging claim for recovery; the registry marks the
+                    # job interrupted.  Manual force-cancel cleans up below.
+                    shutdown = not record.cancel_event.is_set()
+                    raise
                 except TransferCancelled:
                     raise
                 except Exception as error:
@@ -1242,15 +1480,33 @@ class TransferManager:
                         )
                     await asyncio.to_thread(staged.unlink, missing_ok=True)
                 finally:
-                    sync_context()
-                    await self.registry.update(
-                        record.id,
-                        current=downloaded_bytes,
-                        total=max(total_bytes, downloaded_bytes),
-                        phase="downloading",
-                        checkpoint_progress=False,
-                    )
-            sync_context()
+                    if not shutdown:
+                        active_item = False
+                        record.context.pop("file_host_partial_key", None)
+                        record.context.pop("file_host_partial_size", None)
+                        if result is None or Path(result.path) != partial_path:
+                            await asyncio.to_thread(
+                                partial_path.unlink, missing_ok=True
+                            )
+                        if record.cancel_event.is_set():
+                            # Manual cancel: release the claim and let the
+                            # outer handler publish cancelled without first
+                            # rewinding phase/current to downloading.
+                            sync_context(preserve_staging=False)
+                        else:
+                            sync_context()
+                            await self.registry.update(
+                                record.id,
+                                current=downloaded_bytes,
+                                total=max(total_bytes, downloaded_bytes),
+                                phase="downloading",
+                                checkpoint_progress=False,
+                            )
+            record.context.pop("quota_attempt", None)
+            record.context.pop("quota_retry_at", None)
+            record.context.pop("file_host_partial_key", None)
+            record.context.pop("file_host_partial_size", None)
+            sync_context(preserve_staging=False)
             if completed == 0 and (failed or skipped):
                 first = errors[0] if errors else {}
                 record.context["file_host_error_code"] = first.get("code", "provider")
@@ -1273,8 +1529,29 @@ class TransferManager:
                         else None
                     ),
                 )
-        except TransferCancelled, asyncio.CancelledError:
-            sync_context()
+        except TransferCancelled:
+            record.context.pop("quota_attempt", None)
+            record.context.pop("quota_retry_at", None)
+            record.context.pop("file_host_partial_key", None)
+            record.context.pop("file_host_partial_size", None)
+            sync_context(preserve_staging=False)
+            await self.registry.update(
+                record.id,
+                status=TransferStatus.CANCELLED,
+                phase="cancelled",
+                error="Transfer cancelled",
+            )
+        except asyncio.CancelledError:
+            if not record.cancel_event.is_set():
+                # Shutdown: do not mark cancelled and do not delete staging;
+                # re-raise so the registry marks the job interrupted and a
+                # later recovery resumes the partial / quota deadline.
+                raise
+            record.context.pop("quota_attempt", None)
+            record.context.pop("quota_retry_at", None)
+            record.context.pop("file_host_partial_key", None)
+            record.context.pop("file_host_partial_size", None)
+            sync_context(preserve_staging=False)
             await self.registry.update(
                 record.id,
                 status=TransferStatus.CANCELLED,
@@ -1295,12 +1572,19 @@ class TransferManager:
                 }
             )
             record.context["file_host_error_code"] = code
-            sync_context()
+            sync_context(preserve_staging=False)
             await self.registry.update(
                 record.id, status=TransferStatus.ERROR, phase="error", error=detail
             )
         finally:
-            await asyncio.to_thread(shutil.rmtree, staging_dir, ignore_errors=True)
+            # Staging (including any partial) is deleted only in a terminal
+            # state; interrupted/quota-waiting jobs keep it for recovery.
+            if record.status in {
+                TransferStatus.COMPLETED,
+                TransferStatus.ERROR,
+                TransferStatus.CANCELLED,
+            }:
+                await asyncio.to_thread(shutil.rmtree, staging_dir, ignore_errors=True)
 
     @_journalled
     async def enqueue_upload(

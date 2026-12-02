@@ -144,7 +144,12 @@ export function transferDetails(item: ProgressTransfer, now: number) {
           : undefined;
     const timing =
         item.state === "uploading" &&
-        ["retry_wait", "source_retry_wait", "waiting_for_telegram"].includes(
+        [
+            "retry_wait",
+            "source_retry_wait",
+            "waiting_for_telegram",
+            "quota_wait",
+        ].includes(
             item.stage || "",
         )
             ? "waiting"

@@ -66,6 +66,8 @@ class FakeContent:
         if not self.chunks:
             return b""
         chunk = self.chunks.popleft()
+        if isinstance(chunk, BaseException):
+            raise chunk
         if len(chunk) > limit:
             self.chunks.appendleft(chunk[limit:])
             return chunk[:limit]
@@ -722,3 +724,311 @@ def test_mega_hashcash_solver():
     version, returned_token, nonce = solution.split(":")
     assert (version, returned_token) == ("1", token)
     assert len(base64.urlsafe_b64decode(nonce + "==")) == 4
+
+
+# -- resume / quota ----------------------------------------------------------
+
+
+def range_offset(kwargs) -> int | None:
+    value = kwargs.get("headers", {}).get("Range")
+    if value is None:
+        return None
+    assert value.startswith("bytes=") and value.endswith("-")
+    return int(value[len("bytes=") : -1])
+
+
+def partial_response(body: bytes, offset: int) -> FakeResponse:
+    return FakeResponse(
+        206,
+        headers={
+            "Content-Length": str(len(body) - offset),
+            "Content-Range": f"bytes {offset}-{len(body) - 1}/{len(body)}",
+        },
+        chunks=[body[offset:]],
+    )
+
+
+@pytest.mark.asyncio
+async def test_mega_quota_before_download_leaves_no_partial(tmp_path):
+    handler, key = mega_file_handler(api_result=[-17])
+    client, session = make_client(handler)
+    item = HostFile(name="hello.txt", size=16, locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=1024, partial_path=partial
+        )
+    assert raised.value.code == "quota"
+    assert raised.value.retry_after is None
+    assert not partial.exists() or partial.stat().st_size == 0
+    assert all("/dl/" not in url for _m, url, _k in session.calls)
+
+
+@pytest.mark.asyncio
+async def test_mega_api_http_429_passes_retry_after(tmp_path):
+    def handler(method, url, kwargs):
+        return FakeResponse(429, headers={"Retry-After": "90"}, body=b"slow down")
+
+    client, _session = make_client(handler)
+    item = HostFile(name="hello.txt", size=16, locator="AbCd1234", key=bytes(32))
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=1024, partial_path=tmp_path / "0.part"
+        )
+    assert raised.value.code == "quota"
+    assert raised.value.retry_after == 90.0
+
+
+@pytest.mark.asyncio
+async def test_mega_resume_after_disconnect_and_quota_unaligned(tmp_path):
+    plaintext = bytes((index * 11) % 256 for index in range(300_000))
+    aes_key = bytes(range(16))
+    nonce = bytes(range(16, 24))
+    key, ciphertext = mega_encrypt_file(plaintext, aes_key, nonce)
+    storage = "gfs1.userstorage." + "me" + "ga.co.nz"
+    cut = 200_003  # not a multiple of 16; crosses a MAC chunk boundary
+    assert cut % 16 != 0
+    attempts = deque(["cut", "quota", "resume"])
+    seen_ranges = []
+
+    def handler(method, url, kwargs):
+        if "/cs?" in url:
+            return json_response([{"g": f"https://{storage}/dl/token"}])
+        seen_ranges.append(range_offset(kwargs))
+        mode = attempts.popleft()
+        if mode == "cut":
+            return FakeResponse(
+                headers={"Content-Length": str(len(ciphertext))},
+                chunks=[ciphertext[:cut], ConnectionError("dropped")],
+            )
+        if mode == "quota":
+            return FakeResponse(509, headers={"Retry-After": "120"}, body=b"quota")
+        offset = seen_ranges[-1]
+        assert offset == cut
+        return partial_response(ciphertext, offset)
+
+    client, _session = make_client(handler)
+    item = HostFile(name="big.bin", size=len(plaintext), locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=10**7, partial_path=partial
+        )
+    assert raised.value.code == "unavailable"
+    assert partial.read_bytes() == plaintext[:cut]
+
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=10**7, partial_path=partial
+        )
+    assert raised.value.code == "quota"
+    assert raised.value.retry_after == 120.0
+    assert partial.read_bytes() == plaintext[:cut]
+
+    progress = []
+    result = await client.download_file(
+        "mega",
+        item,
+        tmp_path,
+        max_bytes=10**7,
+        partial_path=partial,
+        progress=lambda done, total: progress.append((done, total)),
+    )
+    assert seen_ranges == [None, cut, cut]
+    assert result.size == len(plaintext)
+    assert result.path.read_bytes() == plaintext
+    assert progress[0] == (cut, len(plaintext))
+    assert progress[-1] == (len(plaintext), len(plaintext))
+    assert not partial.exists()
+
+
+@pytest.mark.asyncio
+async def test_mega_complete_partial_publishes_without_network(tmp_path):
+    plaintext = b"already here, all of it"
+    key, _ciphertext = mega_encrypt_file(
+        plaintext, bytes(range(16)), bytes(range(16, 24))
+    )
+
+    def handler(method, url, kwargs):
+        raise AssertionError(f"network used for complete partial: {url}")
+
+    client, session = make_client(handler)
+    item = HostFile(name="done.txt", size=len(plaintext), locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    partial.write_bytes(plaintext)
+    result = await client.download_file(
+        "mega", item, tmp_path, max_bytes=1024, partial_path=partial
+    )
+    assert result.size == len(plaintext)
+    assert result.path.read_bytes() == plaintext
+    assert session.calls == []
+    assert not partial.exists()
+
+
+@pytest.mark.asyncio
+async def test_mega_corrupt_partial_fails_integrity_and_is_deleted(tmp_path):
+    plaintext = bytes((index * 5) % 256 for index in range(1000))
+    key, ciphertext = mega_encrypt_file(
+        plaintext, bytes(range(16)), bytes(range(16, 24))
+    )
+    storage = "gfs1.userstorage." + "me" + "ga.co.nz"
+
+    def handler(method, url, kwargs):
+        if "/cs?" in url:
+            return json_response([{"g": f"https://{storage}/dl/token"}])
+        return partial_response(ciphertext, range_offset(kwargs))
+
+    client, _session = make_client(handler)
+    item = HostFile(name="x.bin", size=len(plaintext), locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    damaged = bytearray(plaintext[:400])
+    damaged[10] ^= 1
+    partial.write_bytes(bytes(damaged))
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=4096, partial_path=partial
+        )
+    assert raised.value.code == "integrity"
+    assert not partial.exists()
+    assert not (tmp_path / "x.bin").exists()
+
+
+@pytest.mark.asyncio
+async def test_mega_server_ignoring_range_restarts_from_zero(tmp_path):
+    plaintext = b"restart me from the beginning please"
+    key, ciphertext = mega_encrypt_file(
+        plaintext, bytes(range(16)), bytes(range(16, 24))
+    )
+    storage = "gfs1.userstorage." + "me" + "ga.co.nz"
+
+    def handler(method, url, kwargs):
+        if "/cs?" in url:
+            return json_response([{"g": f"https://{storage}/dl/token"}])
+        assert range_offset(kwargs) == 10
+        return FakeResponse(
+            headers={"Content-Length": str(len(ciphertext))}, body=ciphertext
+        )
+
+    client, _session = make_client(handler)
+    item = HostFile(name="r.txt", size=len(plaintext), locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    partial.write_bytes(plaintext[:10])
+    result = await client.download_file(
+        "mega", item, tmp_path, max_bytes=1024, partial_path=partial
+    )
+    assert result.path.read_bytes() == plaintext
+    assert result.size == len(plaintext)
+
+
+@pytest.mark.asyncio
+async def test_oversize_partial_is_deleted(tmp_path):
+    handler, key = mega_file_handler()
+    client, _session = make_client(handler)
+    item = HostFile(name="hello.txt", size=16, locator="AbCd1234", key=key)
+    partial = tmp_path / "0.part"
+    partial.write_bytes(b"x" * 17)
+    with pytest.raises(FileHostError):
+        await client.download_file(
+            "mega", item, tmp_path, max_bytes=1024, partial_path=partial
+        )
+    assert not partial.exists()
+    assert not (tmp_path / "hello.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_mediafire_429_mid_download_then_resume_with_hash(tmp_path):
+    content = bytes((index * 3) % 256 for index in range(5000))
+    cut = 1234
+    attempts = deque(["cut", "quota", "resume"])
+    seen_ranges = []
+
+    def handler(method, url, kwargs):
+        if url.endswith("/file"):
+            page = (
+                f'<a id="downloadButton" href="https://download123.{MF}'
+                f'/signedtoken/abcdefghijklmno/data.bin">Download</a>'
+            )
+            return FakeResponse(body=page.encode())
+        assert f"download123.{MF}" in url
+        seen_ranges.append(range_offset(kwargs))
+        mode = attempts.popleft()
+        if mode == "cut":
+            return FakeResponse(
+                headers={"Content-Length": str(len(content))},
+                chunks=[content[:cut], ConnectionError("dropped")],
+            )
+        if mode == "quota":
+            return FakeResponse(429, headers={"Retry-After": "45"}, body=b"quota")
+        assert seen_ranges[-1] == cut
+        return partial_response(content, cut)
+
+    client, session = make_client(handler)
+    item = HostFile(
+        name="data.bin",
+        size=len(content),
+        locator="abcdefghijklmno",
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
+    partial = tmp_path / "0.part"
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mediafire", item, tmp_path, max_bytes=10**6, partial_path=partial
+        )
+    assert raised.value.code == "unavailable"
+    assert partial.read_bytes() == content[:cut]
+
+    with pytest.raises(FileHostError) as raised:
+        await client.download_file(
+            "mediafire", item, tmp_path, max_bytes=10**6, partial_path=partial
+        )
+    assert raised.value.code == "quota"
+    assert raised.value.retry_after == 45.0
+    assert partial.read_bytes() == content[:cut]
+
+    result = await client.download_file(
+        "mediafire", item, tmp_path, max_bytes=10**6, partial_path=partial
+    )
+    assert seen_ranges == [None, cut, cut]
+    assert result.size == len(content)
+    assert result.path.read_bytes() == content
+    assert not partial.exists()
+    # A fresh signed link was resolved for every attempt.
+    pages = [url for _m, url, _k in session.calls if url.endswith("/file")]
+    assert len(pages) == 3
+
+
+@pytest.mark.asyncio
+async def test_resume_wrong_content_range_keeps_partial(tmp_path):
+    content = b"0123456789abcdef" * 10
+
+    def handler(method, url, kwargs):
+        if url.endswith("/file"):
+            page = (
+                f'<a id="downloadButton" href="https://download123.{MF}'
+                f'/signedtoken/abcdefghijklmno/data.bin">Download</a>'
+            )
+            return FakeResponse(body=page.encode())
+        return FakeResponse(
+            206,
+            headers={
+                "Content-Length": str(len(content) - 5),
+                "Content-Range": f"bytes 5-{len(content) - 1}/{len(content)}",
+            },
+            chunks=[content[5:]],
+        )
+
+    client, _session = make_client(handler)
+    item = HostFile(
+        name="data.bin",
+        size=len(content),
+        locator="abcdefghijklmno",
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
+    partial = tmp_path / "0.part"
+    partial.write_bytes(content[:40])
+    with pytest.raises(FileHostError):
+        await client.download_file(
+            "mediafire", item, tmp_path, max_bytes=4096, partial_path=partial
+        )
+    assert partial.read_bytes() == content[:40]
+    assert not (tmp_path / "data.bin").exists()
