@@ -693,6 +693,42 @@ These are catalog/resource counts, not Telegram quota or proof of readable files
 
 </details>
 
+### Google Drive
+
+<details>
+<summary>Installer-owned OAuth, live listing, download proxy and import jobs</summary>
+
+All routes require the owner session except the OAuth callback. The callback
+is bound to an owner-started flow by a one-time hashed state value and PKCE;
+provider error text and authorization codes are not reflected. Read-only demo
+sessions cannot use any Google Drive route. Responses are `no-store`, and the
+client secret and tokens are never returned.
+
+| Method and route | Request | Success |
+| --- | --- | --- |
+| `GET /api/v1/google-drive/status` | None | `configured`, `connected`, client ID, secret-configured flag, account name/email, connected time, exact `redirect_uri` and read-only `scope`. |
+| `PUT /api/v1/google-drive/credentials` | `client_id`, optional `client_secret` | Saved status. A blank secret keeps the saved secret only for the same client ID. Changing credentials clears tokens and best-effort revokes the old token. |
+| `DELETE /api/v1/google-drive/credentials` | None | Disconnected, unconfigured status. |
+| `POST /api/v1/google-drive/connect` | `{}` | `authorization_url` for Google's fixed OAuth endpoint, with `drive.readonly`, offline access, consent prompt, state and PKCE S256. |
+| `GET /api/v1/google-drive/callback` | Google `code`/`state` or `error` query | `303` to `/?view=google-drive&google=connected` or `google=error`. |
+| `POST /api/v1/google-drive/disconnect` | `{}` | Status after best-effort token revocation; credentials are kept. |
+| `GET /api/v1/google-drive/files` | `folder_id=root`, optional `page_token`, `page_size=1..100` | Live `items` and `next_page_token`. Items carry ID, name, MIME type, nullable size, modified time, folder/shortcut flags, shortcut target, export name/MIME, downloadable and unsupported flags. |
+| `GET /api/v1/google-drive/files/{file_id}` | None | One described live item. |
+| `GET /api/v1/google-drive/files/{file_id}/download` | None | Streamed attachment through the server. Google Docs/Sheets/Slides/Drawings export to `.docx`/`.xlsx`/`.pptx`/`.png`; folders and unsupported Google-native types fail. |
+| `POST /api/v1/google-drive/import` | `file_id`, TGDrive internal `destination` path | `202` with the parent job ID and snapshot. |
+
+Import jobs have kind `google_drive`. Their snapshots include
+`google_files: {total, completed, skipped, failed, errors}`, where each error
+is `{name, code, detail}` for one skipped or failed item. Child upload jobs
+are hidden from job/history lists. Folder import is recursive, preserves
+structure, stages and uploads one file at a time under the normal upload and
+staging limits, and skips destinations already completed by the same job on
+retry/resume. Errors use stable `GOOGLE_DRIVE_*` codes with a safe `detail`;
+Google response bodies are not exposed. Setup is in the
+[Google Drive guide](google-drive.md).
+
+</details>
+
 ### Listing and metadata
 
 <details>

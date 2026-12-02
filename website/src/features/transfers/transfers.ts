@@ -401,6 +401,36 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
                 phase = t("Saving extracted files to Telegram");
         }
     }
+    if (job.kind === "google_drive") {
+        const counts = job.google_files;
+        const summary = counts
+            ? " · " +
+              t(
+                  "{completed} imported · {skipped} skipped · {failed} failed",
+                  {
+                      completed: counts.completed,
+                      skipped: counts.skipped,
+                      failed: counts.failed,
+                  },
+              )
+            : "";
+        if (state === "error") phase = t("Google Drive import failed") + summary;
+        else if (state === "completed")
+            phase = t("Imported from Google Drive") + summary;
+        else if (state === "uploading") {
+            phase =
+                job.phase === "checking_source"
+                    ? t("Checking Google Drive…")
+                    : t("Importing from Google Drive");
+            if (counts && counts.total > 0)
+                phase +=
+                    " · " +
+                    counts.completed +
+                    "/" +
+                    counts.total +
+                    t(" files");
+        }
+    }
     if (
         state === "uploading" &&
         (previousKind === "torrent" || job.kind === "torrent")
@@ -444,6 +474,7 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         state,
         phase,
         ...(job.kind === "torrent" ||
+        job.kind === "google_drive" ||
         previousKind === "torrent" ||
         isArchiveTransfer(job)
             ? {
@@ -468,7 +499,19 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
               : {}),
         current: job.current ?? 0,
         total: job.total ?? 0,
-        error: job.error || undefined,
+        error:
+            job.kind === "google_drive" && job.error
+                ? job.google_files
+                    ? t(
+                          "{completed} imported · {skipped} skipped · {failed} failed",
+                          {
+                              completed: job.google_files.completed,
+                              skipped: job.google_files.skipped,
+                              failed: job.google_files.failed,
+                          },
+                      )
+                    : t("Google Drive import failed")
+                : job.error || undefined,
         stage: job.phase,
         serverStatus: job.status,
         speedBytesPerSecond: job.speed_bytes_per_second,

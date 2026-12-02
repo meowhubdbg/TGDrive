@@ -485,6 +485,7 @@ def register_routes(
             for record in get_manager(request).registry.list()
             if not record.context.get("torrent_parent_id")
             and not record.context.get("archive_parent_id")
+            and not record.context.get("google_parent_id")
         ]
         estimate = getattr(get_runtime(request).pool, "queue_estimates", None)
         queues = (

@@ -80,6 +80,7 @@ PUBLIC_DOCS = (
     "docs/hosting.md",
     "docs/release.md",
     "docs/usage.md",
+    "docs/google-drive.md",
     "docs/reading.md",
     "docs/thumbnails.md",
     "docs/architecture.md",

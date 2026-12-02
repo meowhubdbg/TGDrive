@@ -218,6 +218,7 @@ class TransferRecord:
         return bool(
             self.committed.context.get("torrent_parent_id")
             or self.committed.context.get("archive_parent_id")
+            or self.committed.context.get("google_parent_id")
         ) or (self.terminal and bool(self.committed.context.get("history_cleared")))
 
     def as_dict(self) -> dict[str, Any]:
@@ -301,6 +302,15 @@ class TransferRecord:
         ):
             result["folder_upload"] = {
                 key: copy.deepcopy(folder_upload[key]) for key in folder_fields
+            }
+        if self.context.get("kind") == "google_drive":
+            result["name"] = self.context.get("name", "Google Drive")
+            result["google_files"] = {
+                "total": int(self.context.get("google_total_files") or 0),
+                "completed": int(self.context.get("google_completed_files") or 0),
+                "skipped": int(self.context.get("google_skipped_files") or 0),
+                "failed": int(self.context.get("google_failed_files") or 0),
+                "errors": list(self.context.get("google_errors") or [])[-10:],
             }
         if self.context.get("source_kind") == "torrent":
             result["name"] = self.context.get("name", "Torrent import")
@@ -643,6 +653,7 @@ class TransferRegistry:
             "archive",
             "extract",
             "delete",
+            "google_drive",
         } and record.status not in {TransferStatus.COMPLETED, TransferStatus.CANCELLED}:
             return True
         source = record.context.get("local_path")

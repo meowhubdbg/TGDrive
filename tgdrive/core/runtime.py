@@ -53,6 +53,9 @@ class Runtime:
         self.store: DriveStore | None = None
         self.transfers: TransferManager | None = None
         self.bot_mode: BotMode | None = None
+        from tgdrive.google_drive.service import GoogleDriveService
+
+        self.google_drive = GoogleDriveService(settings, lambda: self)
         self.ready = False
         self._owner_lock = None
         self._mongo_acquired = False
@@ -254,6 +257,7 @@ class Runtime:
                 check_upload_allowed=self._check_upload_allowed,
             )
             self.transfers._ensure_replica = self.replica.before_mutation
+            self.transfers._google_import_pipeline = self.google_drive.import_pipeline
             if self.replica.blocked:
                 lineage_ready = False
             if lineage_ready:

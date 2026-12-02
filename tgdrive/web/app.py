@@ -180,8 +180,13 @@ async def require_admin(request: Request) -> None:
             "/api/v1/replica/file",
             "/api/v1/backup/recovery-key",
         }
-        if secret_export or (
-            management_path and request.method not in {"GET", "HEAD", "OPTIONS"}
+        google_drive_path = path == "/api/v1/google-drive" or path.startswith(
+            "/api/v1/google-drive/"
+        )
+        if (
+            google_drive_path
+            or secret_export
+            or (management_path and request.method not in {"GET", "HEAD", "OPTIONS"})
         ):
             from tgdrive.settings.managed_settings import SettingsProblem
 
@@ -405,6 +410,9 @@ def create_app(
                 login_service = getattr(_app.state, "premium_login_service", None)
                 if login_service is not None:
                     await login_service.close()
+                google_drive = getattr(_app.state, "google_drive", None)
+                if google_drive is not None:
+                    await google_drive.close()
                 connection_manager = getattr(app_runtime, "connection_manager", None)
                 if connection_manager is not None:
                     await connection_manager.close()
@@ -1532,6 +1540,14 @@ def create_app(
     from tgdrive.replication.replica_api import register_replica_routes
 
     register_replica_routes(app, settings, require_admin, _runtime)
+    from tgdrive.google_drive.api import register_google_drive_routes
+    from tgdrive.google_drive.service import GoogleDriveService
+
+    google_drive_service = getattr(app_runtime, "google_drive", None)
+    if google_drive_service is None:
+        google_drive_service = GoogleDriveService(settings, lambda: app_runtime)
+        app_runtime.google_drive = google_drive_service
+    register_google_drive_routes(app, google_drive_service, require_admin=require_admin)
     register_routes(
         app,
         settings,

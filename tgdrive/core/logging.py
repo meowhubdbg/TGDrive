@@ -18,11 +18,17 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "[REDACTED]",
     ),
     (
-        re.compile(r"(?i)(password|api[_-]?hash|session[_-]?secret)\s*[=:]\s*[^\s,]+"),
+        re.compile(
+            r"(?i)(password|api[_-]?hash|session[_-]?secret|client[_-]?secret|"
+            r"refresh[_-]?token|access[_-]?token)\s*[=:]\s*[^\s,]+"
+        ),
         "[REDACTED]",
     ),
     (
-        re.compile(r"(?i)([?&](?:auth|token|access_token)=)[^&\s\"']+"),
+        re.compile(
+            r"(?i)([?&](?:auth|token|access_token|refresh_token|code|state)=)"
+            r"[^&\s\"']+"
+        ),
         r"\1[REDACTED]",
     ),
     (

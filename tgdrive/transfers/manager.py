@@ -907,6 +907,7 @@ class TransferManager:
         *,
         transfer_id: str | None = None,
         folder_upload: dict[str, Any] | None = None,
+        context_extra: dict[str, Any] | None = None,
     ) -> TransferRecord:
         if self._check_upload_allowed is not None:
             self._check_upload_allowed()
@@ -922,6 +923,9 @@ class TransferManager:
         )
         if folder_upload is not None:
             context["folder_upload"] = dict(folder_upload)
+        # Only parent linkage is accepted from internal importers.
+        if context_extra and context_extra.get("google_parent_id"):
+            context["google_parent_id"] = str(context_extra["google_parent_id"])
         record = await self.registry.create(
             "queued", total=size, transfer_id=transfer_id, context=context
         )
@@ -1059,6 +1063,21 @@ class TransferManager:
             from tgdrive.transfers.archives import discard_stage
 
             discard_stage(self, record)
+        if (
+            record.context.get("kind") == "google_drive"
+            and record.status is TransferStatus.CANCELLED
+        ):
+            for child in list(self.registry.list()):
+                if (
+                    child.context.get("google_parent_id") == record.id
+                    and not child.terminal
+                ):
+                    await self.cancel_job(child.id)
+            await asyncio.to_thread(
+                shutil.rmtree,
+                self.cache_dir / "google-drive" / record.id,
+                ignore_errors=True,
+            )
         return record
 
     @_journalled
@@ -1074,6 +1093,17 @@ class TransferManager:
 
     async def _resume(self, record: TransferRecord) -> None:
         context = record.context
+        if context.get("kind") == "google_drive":
+            pipeline = getattr(self, "_google_import_pipeline", None)
+            if pipeline is None:
+                await self.registry.update(
+                    record.id,
+                    status=TransferStatus.ERROR,
+                    error="Google Drive import was interrupted. Start it again.",
+                )
+            else:
+                self.registry.spawn(record.id, pipeline)
+            return
         if context.get("source_kind") in {"archive", "extract"}:
             from tgdrive.transfers.archives import spawn_archive
 

@@ -36,6 +36,7 @@ import {
     ShieldAlert,
     Menu,
     SlidersHorizontal,
+    Cloud,
 } from "lucide-react";
 import { api, ApiError, errorMessage } from "../shared/api";
 import {
@@ -63,6 +64,7 @@ import SharesView from "../features/shares/SharesView";
 import StorageView from "../features/settings/StorageView";
 import UploadSettings from "../features/settings/UploadSettings";
 import SettingsManagement from "../features/settings/SettingsManagement";
+import GoogleDriveView from "../features/google-drive/GoogleDriveView";
 import PerformanceSettings from "../features/performance/PerformanceSettings";
 import Preloads from "../features/performance/Preloads";
 import PerformancePanel from "../features/performance/PerformancePanel";
@@ -100,6 +102,7 @@ function getLocation() {
                   "activity",
                   "starred",
                   "shares",
+                  "google-drive",
                   "connections",
                   "storage",
                   "settings",
@@ -990,7 +993,9 @@ export default function App() {
                     ? t("Transfers")
                     : view === "shares"
                       ? t("Shared Links")
-                      : view === "connections"
+                      : view === "google-drive"
+                        ? "Google Drive"
+                        : view === "connections"
                         ? t("Connections")
                         : view === "storage"
                           ? t("Storage & Backups")
@@ -1662,6 +1667,12 @@ export default function App() {
                             icon: Link,
                         })}
                         {navigationLink({
+                            view: "google-drive",
+                            label: "Google Drive",
+                            icon: Cloud,
+                            path: lastFolder.current,
+                        })}
+                        {navigationLink({
                             view: "trash",
                             label: t("Trash"),
                             icon: Trash2,
@@ -2077,6 +2088,22 @@ export default function App() {
                                     },
                                 )
                             }
+                        />
+                    ) : view === "google-drive" ? (
+                        <GoogleDriveView
+                            destination={destination}
+                            destinationName={
+                                destination === "/"
+                                    ? t("My Files")
+                                    : names.current.get(destination) ||
+                                      t("Folder")
+                            }
+                            demoMode={demoReadOnly}
+                            onNotice={notify}
+                            onOpenConnections={() =>
+                                navigate("/", "connections")
+                            }
+                            onOpenTransfers={() => navigate("/", "activity")}
                         />
                     ) : view === "preloads" ? (
                         <Preloads

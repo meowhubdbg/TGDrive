@@ -47,6 +47,15 @@ The choice is saved in your browser (localStorage) and defaults to Hebrew on
 first visit. It is a display preference only; it does not change stored files,
 account credentials or server settings.
 
+## Google Drive
+
+Open **Management → Connections → Google Drive** to save your own Google
+OAuth web client and connect an account with read-only access. The page shows
+the exact redirect URI to register in Google Cloud. Set `PUBLIC_URL` when the
+public HTTPS origin differs from the address TGDrive sees. Browsing is live;
+import copies selected files or folders into TGDrive. Setup, limits and
+unverified-app/test-user notes are in the [Google Drive guide](google-drive.md).
+
 ## Cache settings
 
 Open **Configuration → Cache settings**.

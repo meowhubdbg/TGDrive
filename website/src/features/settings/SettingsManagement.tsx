@@ -35,6 +35,7 @@ import {
 } from "./settingsManagement";
 import { transfers, uploadBackupState } from "../transfers/transfers";
 import PremiumConnection from "./PremiumConnection";
+import GoogleDriveConnection from "../google-drive/GoogleDriveConnection";
 import DemoModeNotice from "../../shared/DemoModeNotice";
 import "./SettingsManagement.css";
 import { t, useLanguage } from "../../shared/i18n";
@@ -450,7 +451,7 @@ export default function SettingsManagement({
                                     {row.id ? t("Replace ") : ""}
                                     {row.kind === "bot"
                                         ? t("Bot Token")
-                                        : "Telethon Session"}
+                                        : t("Telethon session")}
                                 </label>
                                 <input
                                     id={"client-credential-" + row.key}
@@ -720,12 +721,15 @@ export default function SettingsManagement({
                                                     )
                                                 ) : (
                                                     <>
-                                                        {client.active_leases}{" "}
-                                                        active{" "}
-                                                        {client.active_leases ===
-                                                        1
-                                                            ? "operation"
-                                                            : "operations"}
+                                                        {t(
+                                                            client.active_leases ===
+                                                                1
+                                                                ? "{count} active operation"
+                                                                : "{count} active operations",
+                                                            {
+                                                                count: client.active_leases,
+                                                            },
+                                                        )}
                                                     </>
                                                 )}
                                             </span>
@@ -808,8 +812,8 @@ export default function SettingsManagement({
                                     disabled={refreshingConnections}
                                     onClick={() => void refreshSettings()}
                                 >
-                                    {refreshingConnections && <Spinner />} Check
-                                    {t("Readiness")}
+                                    {refreshingConnections && <Spinner />}{" "}
+                                    {t("Check Readiness")}
                                 </button>
                             </p>
                         )}
@@ -970,7 +974,7 @@ export default function SettingsManagement({
                                 }
                                 onClick={() => addClient("user")}
                             >
-                                Import session (advanced)
+                                {t("Import session (advanced)")}
                             </button>
                         </details>
                     </section>
@@ -979,6 +983,7 @@ export default function SettingsManagement({
                     </p>
                 </>
             )}
+            <GoogleDriveConnection demoMode={demoMode} onNotice={onNotice} />
             {!draft && <ErrorNotice message={formError} />}
         </div>
     );

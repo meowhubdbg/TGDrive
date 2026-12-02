@@ -190,6 +190,16 @@ owner-bound five-minute in-memory challenges. Codes/passwords are not stored;
 sessions enter private settings, never the browser. Cancelled, expired or unsaved
 authorizations are revoked.
 
+Google Drive is a separate installer-owned connection. OAuth credentials and
+tokens live in the private MongoDB settings collection, masked by the API;
+only fixed Google endpoints are contacted with the read-only Drive scope.
+Live listing and download proxying do not copy files. Import creates a durable
+`google_drive` parent job, walks the selected file or folder, stages one file
+at a time under the shared staging budget, and uploads through the normal
+transfer pipeline as hidden child jobs. Completed destinations are journaled
+on the parent so retry/resume does not duplicate them. See the
+[Google Drive guide](google-drive.md).
+
 ## Demo access boundaries
 
 Demo mode keeps one shared drive with two session capabilities. The usual

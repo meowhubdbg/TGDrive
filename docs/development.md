@@ -516,6 +516,7 @@ public showcase media belongs in `docs/assets/`.
 | Catalog and MongoDB | `tests/storage/` |
 | Telegram clients, bot mode and Premium login | `tests/telegram/` |
 | Jobs, uploads, split files and URL imports | `tests/transfers/` |
+| Google Drive OAuth, browsing and import | `tests/google_drive/` |
 | Streaming, cache, previews, books and thumbnails | `tests/media/` |
 | Checkpoints and database recovery | `tests/recovery/` |
 | Independent channel backups and activation | `tests/replication/` |

@@ -19,6 +19,7 @@ published release tag; `dev` may be unstable.
 For specific tasks: [ebooks and comics](reading.md), [thumbnails and video posters](thumbnails.md),
 [archives](usage.md#create-zips-and-extract-archives),
 [torrents](usage.md#import-a-torrent-or-magnet-link),
+[Google Drive](google-drive.md),
 [embeds](usage.md#embed-a-file-or-folder-in-a-website),
 [public demo settings](configuration.md#public-demo-mode).
 

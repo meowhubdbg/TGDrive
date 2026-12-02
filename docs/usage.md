@@ -398,6 +398,17 @@ Use **Retry** or **Cancel** on the existing transfer. Files already saved remain
 Peers can see the server's IP and receive downloaded pieces while downloading.
 TGDrive stops seeding after download. Import only content you are entitled to use.
 
+## Browse and import Google Drive
+
+After connecting an account in **Management → Connections**, open
+**Google Drive** in the main navigation to browse folders live without copying
+them. **Download** streams one file through TGDrive. **Import to TGDrive**
+copies a file or a whole folder, preserving nested structure, into the TGDrive
+folder shown at the top of the page. Follow counts for imported, skipped and
+failed items in **Transfers**. Google Docs, Sheets, Slides and Drawings are
+exported to `.docx`, `.xlsx`, `.pptx` and `.png`. See the
+[Google Drive guide](google-drive.md) for OAuth setup and limits.
+
 ## Use several devices
 
 Open your reachable TGDrive website on any supported browser and sign in with
@@ -415,6 +426,7 @@ links when they need only selected files. For access while your laptop is off,
 | --- | --- |
 | **My Files / Starred / Trash** | Browse, bookmark or restore files |
 | **Transfers / Shared Links** | Follow work or manage access |
+| **Google Drive** | Browse a connected Google account live and import on demand |
 | **Monitor → Performance / Preloads** | Inspect resources or prepare cached files |
 | **Management → Connections / Storage & Backups** | Manage accounts, saved data and recovery |
 | **Configuration** | Cache, transfer limits, timezone and bot upload destination |

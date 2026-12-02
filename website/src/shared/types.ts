@@ -37,6 +37,13 @@ export interface Job {
     queue?: { position: number; estimated_wait_seconds: number | null } | null;
     telegram_parts?: { total: number; stored: number };
     torrent_files?: { total: number; completed: number };
+    google_files?: {
+        total: number;
+        completed: number;
+        skipped: number;
+        failed: number;
+        errors: { name: string; code: string; detail: string }[];
+    };
     location?: TransferLocation;
     id: string;
     status: string;
@@ -127,6 +134,7 @@ export type View =
     | "files"
     | "trash"
     | "shares"
+    | "google-drive"
     | "activity"
     | "connections"
     | "storage"
