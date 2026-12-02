@@ -44,8 +44,14 @@ def snapshot_catalog(records):
     """Derive file locations from the captured database, never a later live read."""
     from tgdrive.recovery.mongo_backup import COLLECTIONS
 
-    if not isinstance(records, dict) or set(records) != set(COLLECTIONS):
+    if not isinstance(records, dict) or set(records) not in (
+        set(COLLECTIONS),
+        # Recovery files written before Google Drive sharing omit this
+        # collection; it restores as empty.
+        set(COLLECTIONS) - {"google_drive_shares"},
+    ):
         raise ValueError("Invalid recovery database collections")
+    records.setdefault("google_drive_shares", [])
     for rows in records.values():
         if not isinstance(rows, list):
             raise ValueError("Invalid recovery database records")

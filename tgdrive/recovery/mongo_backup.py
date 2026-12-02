@@ -30,6 +30,7 @@ COLLECTIONS = (
     "catalog",
     "nodes",
     "shares",
+    "google_drive_shares",
     "operations",
     "deletions",
     "preparations",
@@ -173,9 +174,19 @@ def decode_snapshot(path: Path, key: bytes):
                 raise ValueError
             seen[name].add(document["_id"])
             result[name].append(document)
-        if records[-1]["counts"] != {
-            name: len(values) for name, values in result.items()
-        }:
+        counts = records[-1]["counts"]
+        # Snapshots written before Google Drive sharing have no
+        # google_drive_shares collection; treat it as empty.
+        if (
+            not isinstance(counts, dict)
+            or counts
+            != {name: len(values) for name, values in result.items() if name in counts}
+            or set(counts)
+            not in (
+                set(COLLECTIONS),
+                set(COLLECTIONS) - {"google_drive_shares"},
+            )
+        ):
             raise ValueError
         if len(result["catalog"]) != 1 or not result["nodes"]:
             raise ValueError

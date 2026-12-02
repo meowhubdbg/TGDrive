@@ -494,7 +494,9 @@ or its subroutes, `/api/v1/replica` or its subroutes, and `POST /api/v1/backup`
 return `403` with `code: "DEMO_MODE_READ_ONLY"`. This includes connection refresh
 and Premium login/cancellation. `GET /api/v1/backup/recovery-key` and
 `GET /api/v1/replica/key` and `GET /api/v1/replica/file` return the same denial
-to prevent secret export.
+to prevent secret export. Restricted sessions cannot use any
+`/api/v1/google-drive` route, including reads, and cannot edit, revoke or create
+download links for Google Drive shares through the merged share routes.
 Status/settings reads and the secret-free replica report remain available under
 normal authentication. The status field `demo` identifies a synthetic test
 runtime; it is separate from the deployment's `demo_mode` flag. Authenticated
@@ -696,36 +698,147 @@ These are catalog/resource counts, not Telegram quota or proof of readable files
 ### Google Drive
 
 <details>
-<summary>Installer-owned OAuth, live listing, download proxy and import jobs</summary>
+<summary>Installer-owned OAuth, live file management, sharing and import jobs</summary>
 
 All routes require the owner session except the OAuth callback. The callback
 is bound to an owner-started flow by a one-time hashed state value and PKCE;
-provider error text and authorization codes are not reflected. Read-only demo
-sessions cannot use any Google Drive route. Responses are `no-store`, and the
-client secret and tokens are never returned.
+provider error text and authorization codes are not reflected. Restricted
+demo sessions cannot use any Google Drive route, and Google rows are
+hidden from their Shared Links list; copying a Google link is also blocked. JSON responses are
+`no-store`, and the client secret and tokens are never returned. Errors use
+`{"detail": ..., "code": "GOOGLE_DRIVE_..."}` with a safe detail; Google
+response bodies are not exposed. Invalid request bodies return `422`.
+
+New connections request the full Drive scope
+`https://www.googleapis.com/auth/drive`. A connection that granted only
+`https://www.googleapis.com/auth/drive.readonly` can still list, preview,
+download, import and share; routes that change Google Drive fail with
+`409 GOOGLE_DRIVE_WRITE_RECONNECT_REQUIRED` until the owner reconnects.
+Google `capabilities` further limit individual items: rename, star, move,
+copy, trash, restore, delete, adding children and downloading are refused
+with `403 GOOGLE_DRIVE_PERMISSION_DENIED` (or reported not downloadable) when
+Google does not allow them, for example on items shared without edit access.
+Rename, move, trash, restore, star and permanent delete act on a shortcut
+itself; content, preview, share, copy and import resolve it to its target
+(at most five shortcut hops).
 
 | Method and route | Request | Success |
 | --- | --- | --- |
-| `GET /api/v1/google-drive/status` | None | `configured`, `connected`, client ID, secret-configured flag, account name/email, connected time, exact `redirect_uri` and read-only `scope`. |
+| `GET /api/v1/google-drive/status` | None | `configured`, `connected`, client ID, secret-configured flag, account name/email, connected time, exact `redirect_uri`, `scope`, `granted_scope`, `required_scope`, `write_access` and `reconnect_required`. |
 | `PUT /api/v1/google-drive/credentials` | `client_id`, optional `client_secret` | Saved status. A blank secret keeps the saved secret only for the same client ID. Changing credentials clears tokens and best-effort revokes the old token. |
 | `DELETE /api/v1/google-drive/credentials` | None | Disconnected, unconfigured status. |
-| `POST /api/v1/google-drive/connect` | `{}` | `authorization_url` for Google's fixed OAuth endpoint, with `drive.readonly`, offline access, consent prompt, state and PKCE S256. |
+| `POST /api/v1/google-drive/connect` | `{}` | `authorization_url` for Google's fixed OAuth endpoint, with the full Drive scope, offline access, consent prompt, state and PKCE S256. |
 | `GET /api/v1/google-drive/callback` | Google `code`/`state` or `error` query | `303` to `/?view=google-drive&google=connected` or `google=error`. |
 | `POST /api/v1/google-drive/disconnect` | `{}` | Status after best-effort token revocation; credentials are kept. |
-| `GET /api/v1/google-drive/files` | `folder_id=root`, optional `page_token`, `page_size=1..100` | Live `items` and `next_page_token`. Items carry ID, name, MIME type, nullable size, modified time, folder/shortcut flags, shortcut target, export name/MIME, downloadable, preview kind (`image`, `video`, or null) and unsupported flags. |
+| `GET /api/v1/google-drive/files` | `folder_id=root`, optional `page_token`, `page_size=1..100`, `q`, `view=files\|starred\|trash`, `all_items` | Live `folder_id`, `view`, `query`, `items` and `next_page_token`. See listing rules below. |
 | `GET /api/v1/google-drive/files/{file_id}` | None | One described live item. |
-| `GET /api/v1/google-drive/files/{file_id}/download` | None | Streamed attachment through the server. Google Docs/Sheets/Slides/Drawings export to `.docx`/`.xlsx`/`.pptx`/`.png`; folders and unsupported Google-native types fail. |
-| `GET /api/v1/google-drive/files/{file_id}/preview` | Optional single `Range: bytes=...` header | Inline image/video stream through the server for direct preview. Range requests are forwarded to Google and may return `206` with `Content-Range`; non-image/video items fail. |
+| `GET\|HEAD /api/v1/google-drive/files/{file_id}/content` | Optional `download`, `preview`, single `Range` | Streamed file bytes; inline unless `download=1`. |
+| `GET /api/v1/google-drive/files/{file_id}/download` | Optional single `Range` | Streamed attachment through the server. |
+| `GET /api/v1/google-drive/files/{file_id}/preview` | Optional single `Range` | Inline stream for direct preview. |
+| `GET /api/v1/google-drive/files/{file_id}/preview-descriptor` | None | Regular preview descriptor: `kind` is `book`, `pdf`, `video`, `text` or `unsupported`, with name/size and kind fields. |
+| `GET /api/v1/google-drive/files/{file_id}/media` | None | `original` descriptor and empty `variants`; Google items have one source and no quality alternatives. |
+| `GET /api/v1/google-drive/files/{file_id}/thumbnail` and `/poster` | None | Google-supplied JPEG/PNG/WebP thumbnail when available, otherwise `204`. No thumbnail is generated. |
+| `GET /api/v1/google-drive/files/{file_id}/books` | Optional `entry` | Book index, chapter JSON or page image, as for `/api/v1/books`. |
+| `POST /api/v1/google-drive/folders` | `parent_id` (default `root`), `name`, optional `reuse_existing` | `201 {"item": ...}`. With `reuse_existing`, a same-name folder in the parent is returned instead of creating another. |
+| `PATCH /api/v1/google-drive/files/{file_id}/rename` | `name` | `{"item": ...}`. Names are at most 255 characters without path separators or controls. |
+| `POST /api/v1/google-drive/items/star` | `file_ids` (1–1000), `starred` | `{"results": [{"id", "status": "starred"\|"unstarred", "item"}]}`. |
+| `POST /api/v1/google-drive/items/move` | `file_ids`, `destination_id`, `conflict=keep_both\|skip`, optional `allow_public_exposure` | Per-item `moved` or `skipped` results. |
+| `POST /api/v1/google-drive/items/copy` | `file_ids`, optional `destination_id` | Per-item `copied` results. Without a destination, copies land beside the source. |
+| `POST /api/v1/google-drive/items/trash` | `file_ids` | Per-item `trashed` results; revokes shares for each item and subtree. |
+| `POST /api/v1/google-drive/items/restore` | `file_ids`, optional `allow_public_exposure` | Per-item `restored` results. |
+| `POST /api/v1/google-drive/items/delete` | `file_ids` | Per-item `deleted` results; revokes shares for each item and subtree. |
+| `POST /api/v1/google-drive/uploads` | Query `folder_id`, `name`, `mime_type`; raw file bytes with `Content-Length` | `201 {"item": ...}` after the whole body streams to Google. |
+| `POST /api/v1/google-drive/shares` | `file_id`, optional `label`, `expires_in_days` (default 7, 1–3650, or null), optional `expires_at` | `201` with `auth`, `id`, `path`, `type`, `node_id`, `expires_at` and `label`. |
+| `POST /api/v1/google-drive/download-links` | `file_id` | `url`, `expires_at` and `path` for a reused or new one-day `Download link` share. |
 | `POST /api/v1/google-drive/import` | `file_id`, TGDrive internal `destination` path | `202` with the parent job ID and snapshot. |
 
-Import jobs have kind `google_drive`. Their snapshots include
+**Listing.** Items carry ID, name, MIME and effective MIME type, nullable
+size, created/modified times, parents, trashed/starred/owned/shared flags,
+drive ID, thumbnail presence, `capabilities`, folder/shortcut flags, shortcut
+target, export name/MIME, `downloadable`, preview kind (`image`, `video`,
+`audio` or null) and `unsupported`. The thumbnail URL itself is never exposed.
+`view=files` without `q` lists one folder; with `q` (name substring, at most
+255 characters) it searches names across drives instead of one folder.
+`view=starred` lists starred untrashed items and `view=trash` trashed items;
+`q` filters either view. `all_items=true` follows pages and returns up to
+10,000 items with `next_page_token: null`; more fails with
+`400 GOOGLE_DRIVE_TOO_MANY_ITEMS`.
+
+**Content.** Google Docs/Sheets/Slides/Drawings export to
+`.docx`/`.xlsx`/`.pptx`/`.png`; folders and other Google-native types fail
+with `400 GOOGLE_DRIVE_UNSUPPORTED`, as do items Google forbids downloading.
+Trashed items return `404 GOOGLE_DRIVE_NOT_FOUND`. Responses are
+`private, no-store` with a weak ETag; a single byte range returns `206` with
+`Content-Range`, malformed ranges `400`, unsatisfiable ranges `416`, and HEAD
+returns headers without a body. Exported files have no known size, so their
+range is forwarded to Google. The preview descriptor returns text for
+supported text files and for Docs/Slides (plain text) and Sheets (CSV), PDF up
+to 256 MiB, `book` for EPUB/CBZ/CBR, and `video` for video; image and audio
+use the item preview kind with the preview/content route. There is no
+preload or media cache for Google items.
+
+**Writes.** Folder creation, rename, star, move, copy, trash, restore,
+permanent delete and upload require full Drive access. Bulk routes apply
+items sequentially and stop at the first error; earlier items stay changed
+and no partial results are returned, except restore and permanent delete,
+which validate every item first. Permanent delete rejects items not in trash
+with `409 GOOGLE_DRIVE_INVALID_OPERATION`. Move `keep_both` renames conflicts
+with a numbered suffix and `skip` leaves conflicted items in place; copying
+and uploading always keep both with a numbered name, and a same-folder copy
+starts as `Copy of <name>`. Folder copy and import are recursive, limited to
+10,000 items and 64 levels (`GOOGLE_DRIVE_TOO_MANY_ITEMS` /
+`GOOGLE_DRIVE_TOO_DEEP`); a failed copy can leave a partial copy behind.
+Moving or copying into a publicly shared folder, restoring into one, or
+uploading into one (`allow_public_exposure=true` query parameter) requires
+`allow_public_exposure: true` and otherwise fails with
+`409 GOOGLE_DRIVE_PUBLIC_EXPOSURE_CONFIRMATION_REQUIRED`. Uploads stream the
+request body through a Google resumable session, one file per request; a
+folder upload is folder creation plus one request per file. There is no
+upload receipt, queue or resume, so the client connection must stay open
+until `201`.
+
+**Shares.** Creating a share resolves shortcuts to their target and rejects
+trashed items and non-downloadable files; folders may be shared even if some
+descendants are unsupported. Labels are at most 80 characters without
+controls, expiry must be in the future, and each item permits 100 links
+(`400 GOOGLE_DRIVE_SHARE_LIMIT`). Download links reuse an active copyable
+share labelled `Download link` or create one expiring in one day, returning a
+`/file?path=/<google-id>&auth=<token>&download=1` URL; folders fail with
+`400 GOOGLE_DRIVE_FOLDER_DOWNLOAD`. Listing, copying, editing, revoking and
+download links are merged into the generic routes in
+[Shares, downloads, and ranges](#shares-downloads-and-ranges). Public access
+uses the regular `/file`, `/embed`, directory, preview, books, thumbnail,
+poster, media and file-status routes with `path=/<google-id>` (nested folder
+paths use ID segments) and the share `auth` token; see that section for scope
+and token storage.
+
+**Import.** Jobs have kind `google_drive`. Their snapshots include
 `google_files: {total, completed, skipped, failed, errors}`, where each error
 is `{name, code, detail}` for one skipped or failed item. Child upload jobs
 are hidden from job/history lists. Folder import is recursive, preserves
 structure, stages and uploads one file at a time under the normal upload and
 staging limits, and skips destinations already completed by the same job on
-retry/resume. Errors use stable `GOOGLE_DRIVE_*` codes with a safe `detail`;
-Google response bodies are not exposed. Setup is in the
+retry/resume.
+
+**Error codes.** Safe `GOOGLE_DRIVE_*` codes include
+`GOOGLE_DRIVE_CREDENTIALS_INVALID`, `GOOGLE_DRIVE_INVALID_ID`,
+`GOOGLE_DRIVE_INVALID_PAGE`, `GOOGLE_DRIVE_NAME_INVALID`,
+`GOOGLE_DRIVE_INVALID_OPERATION`, `GOOGLE_DRIVE_UNSUPPORTED`,
+`GOOGLE_DRIVE_FOLDER_DOWNLOAD`, `GOOGLE_DRIVE_SHARE_INVALID`,
+`GOOGLE_DRIVE_SHARE_LIMIT`, `GOOGLE_DRIVE_TOO_MANY_ITEMS` and
+`GOOGLE_DRIVE_TOO_DEEP` (`400`); `GOOGLE_DRIVE_PERMISSION_DENIED` and
+`GOOGLE_DRIVE_QUOTA_EXCEEDED` (`403`); `GOOGLE_DRIVE_NOT_FOUND` (`404`);
+`GOOGLE_DRIVE_NOT_CONFIGURED`, `GOOGLE_DRIVE_NOT_CONNECTED`,
+`GOOGLE_DRIVE_REAUTH_REQUIRED`, `GOOGLE_DRIVE_REDIRECT_INVALID`,
+`GOOGLE_DRIVE_CONFLICT`, `GOOGLE_DRIVE_WRITE_RECONNECT_REQUIRED`,
+`GOOGLE_DRIVE_PUBLIC_EXPOSURE_CONFIRMATION_REQUIRED` and
+`GOOGLE_DRIVE_SHARE_AMBIGUOUS` (`409`); `GOOGLE_DRIVE_RATE_LIMITED` (`429`);
+`GOOGLE_DRIVE_OAUTH_FAILED`, `GOOGLE_DRIVE_REFRESH_MISSING` and
+`GOOGLE_DRIVE_PROVIDER_ERROR` (`502`); and `GOOGLE_DRIVE_UNAVAILABLE` (`503`).
+Import item errors also use `GOOGLE_DRIVE_EMPTY_FILE`,
+`GOOGLE_DRIVE_FILE_TOO_LARGE`, `GOOGLE_DRIVE_SHORTCUT_CYCLE`,
+`GOOGLE_DRIVE_FOLDER_CREATE_FAILED`, `GOOGLE_DRIVE_UPLOAD_FAILED` and
+`GOOGLE_DRIVE_IMPORT_FAILED`. Setup and user behavior are in the
 [Google Drive guide](google-drive.md).
 
 </details>
@@ -1154,7 +1267,12 @@ reconstruct the selected logical interval.
 <summary>Preview descriptors, bounds and quality selection</summary>
 
 Owner cookie or scoped file/folder capability required; supply `path` and optional
-`auth` as for `/file`.
+`auth` as for `/file`. Google Drive shares use the same routes with
+`path=/<google-id>` (or a nested ID path under a shared folder): preview and
+books follow the Google descriptor rules in [Google Drive](#google-drive),
+media returns only the original with no variants, thumbnail/poster return a
+Google-supplied image or `204`, and file-status reports no Telegram queue
+(`queue`, `phase`, `code` and `retry_after` are null).
 
 | Route | Response |
 | --- | --- |
@@ -1400,15 +1518,15 @@ Snapshots preserve annotations; the drive root cannot be starred.
 
 | Route | Access | Request | Success |
 | --- | --- | --- | --- |
-| `GET /api/v1/shares` | Owner | None | `{"shares":[...]}` includes active and expired entries, IDs, current path/name/type/size, folder_path/folder_label, created_at/expires_at, optional label and copyable. No bearer tokens. |
-| `POST /api/v1/shares` | Owner | `{"path":"/<id>","label":"Alex","expires_in_days":7}`; optional ISO `expires_at` overrides the days. | `201 {"auth":"<bearer-token>","id":"<share-id>","path":"...","expires_at":"<ISO-date>","label":"Alex"}`. Adds an independent link. |
-| `POST /api/v1/shares/link` | Owner | `{"share_id":"<share-id>"}` or `{"path":"/<id>"}` (including `/` for the drive root). | Existing active link auth/path/type/node_id; no rotation. `409` if unrecoverable, `410` if expired/revoked. Path selection returns `409` when multiple links exist. No-store response. |
-| `PATCH /api/v1/shares` | Owner | `{"share_id":"<share-id>","label":"Alex","expires_at":"<future ISO-date>"}`; omitted fields stay unchanged; explicit null expiry means never. | Updated link metadata; changes only this link. |
-| `POST /api/v1/download-links` | Owner | `{"path":"/<id>"}` | Signed attachment `url`, canonical `path`, and `expires_at`; reuse an active copyable file share labelled `Download link` or create one expiring in one day. Other recipient links are left alone. Visible in Shared Links; no-store response. |
-| `DELETE /api/v1/shares` | Owner | `{"share_id":"<share-id>"}` | `{"status":"ok"}`. Revokes one link. Alternate `{"path":"/<id>"}` revokes all direct links for that node; `/` selects the drive root. |
+| `GET /api/v1/shares` | Owner | None | `{"shares":[...]}` merges TGDrive and Google Drive links, active and expired, with IDs, path/name/type/size, folder_path/folder_label, created_at/expires_at, optional label, `source` and copyable. No bearer tokens. |
+| `POST /api/v1/shares` | Owner | `{"path":"/<id>","label":"Alex","expires_in_days":7}`; optional ISO `expires_at` overrides the days. | `201 {"auth":"<bearer-token>","id":"<share-id>","path":"...","expires_at":"<ISO-date>","label":"Alex"}`. Adds an independent TGDrive link; Google links are created by `POST /api/v1/google-drive/shares`. |
+| `POST /api/v1/shares/link` | Owner | `{"share_id":"<share-id>"}` or `{"path":"/<id>"}` (including `/` for the drive root; Google IDs work by path too). | Existing active link auth/path/type/node_id (plus `source` for Google links); no rotation. `409` if unrecoverable, `410` if expired/revoked. Path selection returns `409` when multiple links exist or a TGDrive node shares the Google ID. No-store response. |
+| `PATCH /api/v1/shares` | Owner | `{"share_id":"<share-id>","label":"Alex","expires_at":"<future ISO-date>"}`; omitted fields stay unchanged; explicit null expiry means never. Google link IDs start with `google_`. | Updated link metadata; changes only this link. Unknown Google IDs return `404`; restricted demo sessions return `403 DEMO_MODE_READ_ONLY` for Google links. |
+| `POST /api/v1/download-links` | Owner | `{"path":"/<id>"}` for a TGDrive or Google file | Signed attachment `url`, canonical `path`, and `expires_at`; reuse an active copyable file share labelled `Download link` or create one expiring in one day. Other recipient links are left alone. Visible in Shared Links; no-store response. A TGDrive/Google ID collision returns `409`; Google creation is blocked for restricted demo sessions. |
+| `DELETE /api/v1/shares` | Owner | `{"share_id":"<share-id>"}` | `{"status":"ok"}`. Revokes one link. Alternate `{"path":"/<id>"}` revokes all direct links for that TGDrive node or Google item; `/` selects the drive root. A TGDrive/Google ID collision by path returns `409`; restricted demo sessions cannot revoke Google links. |
 | `POST /api/getFolderShareAuth` | Owner | `{"path":"/<folder-id>"}` | Alternate creation: status and auth. |
 | `POST /api/getFileShareAuth` | Owner | `{"path":"/<file-id>"}` | Same, for a file. |
-| `GET /api/v1/embed` | Valid scoped capability, including a parent folder share | Required `path` (1–4096 characters) and `auth` (1–512 characters). | File viewer metadata: `{id,name,type:"file",size,upload_date,path:""}`. No parent hierarchy or Telegram storage metadata. |
+| `GET /api/v1/embed` | Valid scoped capability, including a parent folder share | Required `path` (1–4096 characters) and `auth` (1–512 characters). | File viewer metadata: `{id,name,type:"file",size,upload_date,path:""}`. Google files add `source:"google_drive"` and downloadability fields. No parent hierarchy or Telegram storage metadata. |
 | `GET /file`, `HEAD /file` | Owner or scoped capability | Required path, optional auth/Range; quality selects a discovered preview, preview=1 marks a preview (including the supported PDF path and original media playback), download=1 forces the original attachment. | Bytes/headers or access/not-found error. |
 
 Share expiry accepts 1–3650 days (default 7), null for no expiry, or a future
@@ -1418,9 +1536,12 @@ Each item permits up to 100 independent links; reaching the limit rejects the
 new link without evicting existing ones. Link creation also appends.
 New capabilities are HMAC-SHA256
 of a random share ID under the persistent SESSION_SECRET, with the
-`tgdrive/share-link/v1` domain separator. Only the capability hash is stored
-in the catalog; the owner-only copy endpoint reconstructs it and checks that
-the stored hash matches. Listing never includes the token. Preserve SESSION_SECRET
+`tgdrive/share-link/v1` domain separator. Only the SHA-256 capability hash is
+stored: in the catalog for TGDrive links, and in the separate MongoDB
+`google_drive_shares` collection for Google links. The owner-only copy
+endpoint reconstructs the capability and checks that the stored hash matches;
+`copyable` is false when it does not, for example after a SESSION_SECRET
+change. Listing never includes the token. Preserve SESSION_SECRET
 to retain re-copy capability across installations; changing it does not invalidate
 previously issued links, but those links then require their original URL or explicit
 creation of a separate new link. Store list_shares defaults to active entries
@@ -1432,6 +1553,18 @@ Portable backup schema is 4, with optional share
 labels and `starred: true` on bookmarked nodes. Trash
 revokes subtree shares; explicit
 complete MongoDB restore revokes owner browser sessions and preserves share scope/expiry.
+The encrypted MongoDB backup includes `google_drive_shares`; snapshots written
+before Google sharing have no such collection and restore it as empty, so old
+snapshots simply have no Google links.
+
+Google rows in the merged listing carry `source: "google_drive"`, an ID
+starting with `google_`, `google_id`, `node_id` equal to the Google ID,
+`path: "/<google-id>"`, `folder_label: "Google Drive"`, and the parent ID/name
+recorded at creation for locating the source. Their name, type, size and
+parent are that creation-time snapshot, so they can lag a later rename or move
+in Google; authorization always re-reads the live item. TGDrive rows carry
+`source: "tgdrive"`. If MongoDB is unavailable, the merged listing still
+returns TGDrive links without Google rows.
 
 File URL: `/file?path=<encoded-id-path>&auth=<encoded-token>`.
 Generated folder UI URL: `/?path=%2Fshare_<folder-id>&auth=<encoded-token>`.
@@ -1439,6 +1572,25 @@ The UI creates links from the stable folder ID alone; nested shared browsing
 can use ID paths beneath that root.
 Authorization resolves stable final IDs after a move; inherited folder access
 depends on the new location.
+
+Google links use the same shapes with Google IDs: file
+`/file?path=/<google-id>&auth=<token>`, folder
+`/?path=/share_<google-id>&auth=<token>`, and embeds under `/embed` with the
+same `path`/`auth`. A Google file link authorizes only that file. A Google
+folder link authorizes the folder root and descendants verified live through
+the Google `parents` chain, including shortcut targets reached through
+shortcuts inside the folder and content added later; parents, siblings and
+unrelated items are rejected. Nested browsing, preview, books, thumbnail,
+poster, media, file-status and `/file` requests re-check expiry, revocation,
+trash state and scope on every request, and long streams re-authorize while
+bytes flow. Invalid, expired, trashed or out-of-scope Google links return
+`403` with detail `Invalid share link`; a disconnected account or unavailable
+Google service returns its safe `GOOGLE_DRIVE_*` error instead. A token that
+matches a Google share never falls back to TGDrive authorization, so colliding
+IDs cannot cross between the two sources. Trashing or permanently deleting a
+Google item through TGDrive revokes its direct and subtree Google links;
+disconnecting Google or trashing/deleting the item in Google makes links stop
+working because the server can no longer read the item.
 
 Embed URLs use `/embed?path=%2F<file-id>&auth=<encoded-token>` for files and
 `/embed?path=%2Fshare_<folder-id>&auth=<encoded-token>` for folders. Both copy
@@ -1458,7 +1610,11 @@ visible/revocable in Shared Links. It does not reuse a separately labelled recip
 When `auth` is supplied, it must be valid for the requested scope even if an
 owner cookie is also present. Warm caches do not bypass expiry or revocation.
 Active shared streams check access again before future blocks; already sent
-or browser-buffered bytes cannot be recalled.
+or browser-buffered bytes cannot be recalled. Google downloads follow the
+same single-range, HEAD, `400`/`416` and `download=1` rules, with one original
+source: `quality` does not select a Google variant, and exported
+Google-native files stream the export described in
+[Google Drive](#google-drive).
 
 - Downloads support full `200` and a single `206` range: `bytes=0-1023`, `bytes=1024-`,
   `bytes=-1024`.

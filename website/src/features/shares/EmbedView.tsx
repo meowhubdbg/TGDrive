@@ -36,7 +36,9 @@ export async function loadEmbeddedShare(
 
 export default function EmbedView() {
     useLanguage();
-    const [params] = useState(() => new URLSearchParams(window.location.search));
+    const [params] = useState(
+        () => new URLSearchParams(window.location.search),
+    );
     const auth = params.get("auth") || "";
     const root = params.get("path") || "";
     const folder = root.startsWith("/share_");
@@ -142,19 +144,25 @@ export default function EmbedView() {
                     <h1>{t("Embed unavailable")}</h1>
                     <ErrorNotice message={error} />
                     <p>
-                        {t("The link may have expired, been revoked, or the item may be unavailable.")}
+                        {t(
+                            "The link may have expired, been revoked, or the item may be unavailable.",
+                        )}
                     </p>
                     <button
                         className="secondary-button"
                         onClick={() => setAttempt(attempt + 1)}
                     >
-                        <RefreshCw size={16} aria-hidden="true" /> {t("Try Again")}
+                        <RefreshCw size={16} aria-hidden="true" />{" "}
+                        {t("Try Again")}
                     </button>
                 </div>
             ) : folder && !items.length ? (
                 <p className="embed-message">{t("This folder is empty.")}</p>
             ) : folder ? (
-                <ul className="embed-items" aria-label={t("Shared folder contents")}>
+                <ul
+                    className="embed-items"
+                    aria-label={t("Shared folder contents")}
+                >
                     {items.map((item) => (
                         <li key={item.id} data-item-id={item.id}>
                             <button
@@ -165,7 +173,12 @@ export default function EmbedView() {
                                         ? setTrail([
                                               ...trail,
                                               {
-                                                  path: "/share_" + item.id,
+                                                  path:
+                                                      "/share_" +
+                                                      itemPath(item).replace(
+                                                          /^\/+/,
+                                                          "",
+                                                      ),
                                                   name: item.name,
                                               },
                                           ])

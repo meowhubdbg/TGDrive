@@ -1,4 +1,5 @@
 import { itemPath, type DriveItem } from "../../shared/types";
+import { googleDriveThumbnailUrl } from "../google-drive/googleDriveApi";
 import { t } from "../../shared/i18n";
 
 export const MAX_THUMBNAIL_BYTES = 128 * 1024;
@@ -47,10 +48,13 @@ const candidates = new Set([
 export function thumbnailCandidate(item: DriveItem): boolean {
     return (
         item.type === "file" &&
-        candidates.has(item.name.split(".").at(-1)?.toLowerCase() || "")
+        (candidates.has(item.name.split(".").at(-1)?.toLowerCase() || "") ||
+            Boolean(item.google?.has_thumbnail))
     );
 }
 export function thumbnailUrl(item: DriveItem, auth: string): string {
+    if (item.source === "google_drive" && !auth)
+        return googleDriveThumbnailUrl(item.id);
     return (
         "/api/v1/thumbnail?" +
         new URLSearchParams({ path: itemPath(item), ...(auth ? { auth } : {}) })

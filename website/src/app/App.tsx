@@ -64,7 +64,13 @@ import SharesView from "../features/shares/SharesView";
 import StorageView from "../features/settings/StorageView";
 import UploadSettings from "../features/settings/UploadSettings";
 import SettingsManagement from "../features/settings/SettingsManagement";
-import GoogleDriveView from "../features/google-drive/GoogleDriveView";
+import {
+    googleDriveApi,
+    googleDriveErrorMessage,
+    googleDriveItem,
+    type GoogleDriveStatus,
+} from "../features/google-drive/googleDriveApi";
+import "../features/google-drive/GoogleDrive.css";
 import PerformanceSettings from "../features/performance/PerformanceSettings";
 import Preloads from "../features/performance/Preloads";
 import PerformancePanel from "../features/performance/PerformancePanel";
@@ -224,6 +230,27 @@ export default function App() {
     const [refresh, setRefresh] = useState(0);
     const [metadataRefresh, setMetadataRefresh] = useState(0);
     const [dialog, setDialog] = useState<ActionDialogState | null>(null);
+    const [googleStatus, setGoogleStatus] = useState<GoogleDriveStatus | null>(
+        null,
+    );
+    const [googleUploadConfirm, setGoogleUploadConfirm] = useState<{
+        files: File[];
+        folderId: string;
+    } | null>(null);
+    const [googleUploading, setGoogleUploading] = useState(false);
+    const [oauthResult] = useState(
+        () => new URLSearchParams(window.location.search).get("google") || "",
+    );
+    useEffect(() => {
+        if (!oauthResult) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("google");
+        window.history.replaceState(
+            window.history.state,
+            "",
+            url.pathname + url.search,
+        );
+    }, [oauthResult]);
     const [demoFilesReadOnly, setDemoFilesReadOnly] = useState(false);
     const [query, setQuery] = useState("");
     const [scopedQuery, setScopedQuery] = useState("");
@@ -385,6 +412,17 @@ export default function App() {
     const isPublic = currentPath.startsWith("/share_");
     const isSearch = currentPath.startsWith("/search_");
     const view = location.view;
+    const isGoogle = view === "google-drive" && !isPublic;
+    const googleKind: "files" | "starred" | "trash" =
+        currentPath === "/gtrash"
+            ? "trash"
+            : currentPath === "/gstarred"
+              ? "starred"
+              : "files";
+    const googleFolderId =
+        googleKind === "files"
+            ? currentPath.split("/").filter(Boolean).at(-1) || "root"
+            : "root";
     const searchLabel =
         view === "files"
             ? t("Search Files and Folders")
@@ -398,7 +436,9 @@ export default function App() {
                     ? t("Search Shared Links")
                     : view === "preloads"
                       ? t("Search cached files")
-                      : "";
+                      : view === "google-drive"
+                        ? t("Search Google Drive")
+                        : "";
     useLayoutEffect(() => {
         const requested = requestedSearchFocus.current;
         const input = searchInput.current;
@@ -407,7 +447,11 @@ export default function App() {
         input.focus();
         if (requested.select) input.select();
     }, [searchExpanded, mobile, query, searchLabel]);
-    const isFiles = view === "files" || view === "trash" || view === "starred";
+    const isFiles =
+        view === "files" ||
+        view === "trash" ||
+        view === "starred" ||
+        view === "google-drive";
     const listingKey = JSON.stringify([
         authenticated,
         view,
@@ -416,7 +460,7 @@ export default function App() {
         isSearch ? searchOffset : 0,
         isSearch ? searchSort : "",
         isSearch ? searchOrder : "",
-        ["trash", "starred"].includes(view) ? scopedQuery : "",
+        ["trash", "starred", "google-drive"].includes(view) ? scopedQuery : "",
     ]);
     const loadedListing = useRef<string | null>(null);
     const listingRefresh = useRef<ReturnType<
@@ -593,7 +637,9 @@ export default function App() {
                     (status.telegram_ready === false &&
                     !status.demo &&
                     !status.recovery_only
-                        ? t("No usable Telegram account is connected. Open Connections and Refresh to check bot tokens, Premium sessions and channel permissions. Existing files and saved upload progress are preserved.")
+                        ? t(
+                              "No usable Telegram account is connected. Open Connections and Refresh to check bot tokens, Premium sessions and channel permissions. Existing files and saved upload progress are preserved.",
+                          )
                         : ""),
             );
         });
@@ -732,64 +778,127 @@ export default function App() {
         const controller = new AbortController();
         // Keep the current table mounted when uploads update the same listing.
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
-        const retryNotice =
-            t("Could not update your files. Retrying automatically.");
+        const retryNotice = t(
+            "Could not update your files. Retrying automatically.",
+        );
         const queue = createListingRefreshQueue(async () => {
             clearTimeout(retryTimer);
             const background = loadedListing.current === listingKey;
             if (!background) loadedListing.current = null;
             setLoading(!background);
             setLoadError("");
-            const resultPromise =
-                view === "starred"
-                    ? api.starred(scopedQuery, controller.signal)
-                    : view === "trash"
-                      ? api.trash(scopedQuery, controller.signal)
-                      : isSearch && !isPublic
-                        ? api
-                              .search(
-                                  currentPath.slice(8),
-                                  searchOffset,
-                                  searchSort === "modified"
-                                      ? "date"
-                                      : searchSort,
-                                  controller.signal,
-                                  searchOrder,
-                              )
-                              .then((result) => {
-                                  if (!controller.signal.aborted) {
-                                      setSearchMore(result.has_more);
-                                      setNextSearchOffset(result.next_offset);
-                                      setSearchItems((previous) =>
-                                          reconcileDriveItems(
-                                              previous,
-                                              result.items,
-                                          ),
-                                      );
-                                      if (
-                                          !result.items.length &&
-                                          searchOffset > 0
-                                      )
-                                          setSearchOffset(0);
-                                  }
-                                  return {
-                                      data: {
-                                          name: t("Search Results"),
-                                          contents: Object.fromEntries(
-                                              result.items.map((item) => [
-                                                  item.id,
-                                                  item,
-                                              ]),
-                                          ),
-                                      } as Directory,
-                                      auth_home_path: undefined,
-                                  };
-                              })
-                        : api.directory(
-                              currentPath,
-                              location.auth,
-                              controller.signal,
+            const resultPromise = isGoogle
+                ? (async () => {
+                      if (demoReadOnly)
+                          throw Object.assign(
+                              new Error(
+                                  t(
+                                      "Google Drive is unavailable in the read-only demo.",
+                                  ),
+                              ),
+                              { code: "DEMO_MODE_READ_ONLY" },
                           );
+                      const status = await googleDriveApi.status(
+                          controller.signal,
+                      );
+                      if (!controller.signal.aborted) setGoogleStatus(status);
+                      if (!status.connected)
+                          return {
+                              data: {
+                                  name: "Google Drive",
+                                  contents: {},
+                              } as Directory,
+                              auth_home_path: undefined,
+                          };
+                      const page = await googleDriveApi.files(googleFolderId, {
+                          query: scopedQuery,
+                          view: googleKind,
+                          allItems: true,
+                          signal: controller.signal,
+                      });
+                      const parentPath =
+                          googleKind === "files" && !scopedQuery
+                              ? currentPath
+                              : "/";
+                      let name =
+                          googleKind === "trash"
+                              ? t("Trash")
+                              : googleKind === "starred"
+                                ? t("Starred")
+                                : currentPath === "/"
+                                  ? "Google Drive"
+                                  : names.current.get(currentPath) || "";
+                      if (!name && googleFolderId !== "root") {
+                          try {
+                              const meta = await googleDriveApi.metadata(
+                                  googleFolderId,
+                                  controller.signal,
+                              );
+                              name = meta.name;
+                          } catch {
+                              name = t("Folder");
+                          }
+                      }
+                      return {
+                          data: {
+                              name,
+                              contents: Object.fromEntries(
+                                  page.items.map((item) => [
+                                      item.id,
+                                      googleDriveItem(item, parentPath),
+                                  ]),
+                              ),
+                          } as Directory,
+                          auth_home_path: undefined,
+                      };
+                  })()
+                : view === "starred"
+                  ? api.starred(scopedQuery, controller.signal)
+                  : view === "trash"
+                    ? api.trash(scopedQuery, controller.signal)
+                    : isSearch && !isPublic
+                      ? api
+                            .search(
+                                currentPath.slice(8),
+                                searchOffset,
+                                searchSort === "modified" ? "date" : searchSort,
+                                controller.signal,
+                                searchOrder,
+                            )
+                            .then((result) => {
+                                if (!controller.signal.aborted) {
+                                    setSearchMore(result.has_more);
+                                    setNextSearchOffset(result.next_offset);
+                                    setSearchItems((previous) =>
+                                        reconcileDriveItems(
+                                            previous,
+                                            result.items,
+                                        ),
+                                    );
+                                    if (
+                                        !result.items.length &&
+                                        searchOffset > 0
+                                    )
+                                        setSearchOffset(0);
+                                }
+                                return {
+                                    data: {
+                                        name: t("Search Results"),
+                                        contents: Object.fromEntries(
+                                            result.items.map((item) => [
+                                                item.id,
+                                                item,
+                                            ]),
+                                        ),
+                                    } as Directory,
+                                    auth_home_path: undefined,
+                                };
+                            })
+                      : api.directory(
+                            currentPath,
+                            location.auth,
+                            controller.signal,
+                        );
             return await resultPromise
                 .then((result) => {
                     if (controller.signal.aborted) return false;
@@ -837,8 +946,12 @@ export default function App() {
                         setLoadError(
                             isPublic &&
                                 (error.status === 401 || error.status === 403)
-                                ? t("This link has expired, was revoked, or is not valid. Ask the owner for a new link.")
-                                : errorMessage(error),
+                                ? t(
+                                      "This link has expired, was revoked, or is not valid. Ask the owner for a new link.",
+                                  )
+                                : isGoogle
+                                  ? googleDriveErrorMessage(error)
+                                  : errorMessage(error),
                         );
                         setDirectory({ contents: {} });
                     }
@@ -872,6 +985,10 @@ export default function App() {
         config.recovery_only,
         databaseRestore.phase,
         reload,
+        isGoogle,
+        googleFolderId,
+        googleKind,
+        demoReadOnly,
     ]);
     useEffect(() => {
         if (
@@ -885,6 +1002,38 @@ export default function App() {
         )
             return;
         const controller = new AbortController();
+        if (isGoogle) {
+            if (googleKind !== "files" || scopedQuery) {
+                setCrumbs([]);
+                return () => controller.abort();
+            }
+            const segments = currentPath.split("/").filter(Boolean);
+            const paths = segments.map(
+                (_, index) => "/" + segments.slice(0, index + 1).join("/"),
+            );
+            void Promise.all(
+                paths.map(async (path, index) => {
+                    let name = names.current.get(path);
+                    if (!name) {
+                        try {
+                            const meta = await googleDriveApi.metadata(
+                                segments[index],
+                                controller.signal,
+                            );
+                            name = meta.name;
+                            names.current.set(path, name);
+                        } catch {
+                            name = t("Folder");
+                        }
+                    }
+                    return { path, name };
+                }),
+            ).then((items) => {
+                if (!controller.signal.aborted)
+                    setCrumbs([{ path: "/", name: "Google Drive" }, ...items]);
+            });
+            return () => controller.abort();
+        }
         const realPath = isPublic
             ? "/" + currentPath.slice(7).replace(/^\/+/, "")
             : currentPath;
@@ -954,7 +1103,12 @@ export default function App() {
         metadataRefresh,
     ]);
     useEffect(() => {
-        if (!location.previewId || loading || view !== "files") return;
+        if (
+            !location.previewId ||
+            loading ||
+            (view !== "files" && view !== "google-drive")
+        )
+            return;
         const item = directory.contents[location.previewId];
         if (item?.type === "file") setDialog({ type: "preview", item });
     }, [location.previewId, directory.contents, loading, view]);
@@ -994,32 +1148,91 @@ export default function App() {
                     : view === "shares"
                       ? t("Shared Links")
                       : view === "google-drive"
-                        ? "Google Drive"
-                        : view === "connections"
-                        ? t("Connections")
-                        : view === "storage"
-                          ? t("Storage & Backups")
-                          : view === "settings"
-                            ? t(ADMIN_SETTING_TITLES[location.settingsSection] || "Settings")
-                            : isSearch
-                              ? t("Search Results")
-                              : isPublic
-                                ? directory.name && directory.name !== "/"
-                                    ? directory.name
-                                    : t("Shared Files")
+                        ? googleKind === "trash"
+                            ? t("Trash")
+                            : googleKind === "starred"
+                              ? t("Starred")
+                              : scopedQuery
+                                ? t("Search Results")
                                 : currentPath === "/"
-                                  ? t("My Files")
-                                  : directory.name || t("Folder");
+                                  ? "Google Drive"
+                                  : directory.name || t("Folder")
+                        : view === "connections"
+                          ? t("Connections")
+                          : view === "storage"
+                            ? t("Storage & Backups")
+                            : view === "settings"
+                              ? t(
+                                    ADMIN_SETTING_TITLES[
+                                        location.settingsSection
+                                    ] || "Settings",
+                                )
+                              : isSearch
+                                ? t("Search Results")
+                                : isPublic
+                                  ? directory.name && directory.name !== "/"
+                                      ? directory.name
+                                      : t("Shared Files")
+                                  : currentPath === "/"
+                                    ? t("My Files")
+                                    : directory.name || t("Folder");
     useEffect(() => {
         document.title =
-            (config.recovery_only ? t("Storage recovery") : title) + " · TGDrive";
+            (config.recovery_only ? t("Storage recovery") : title) +
+            " · TGDrive";
     }, [title, config.recovery_only]);
     const destination = isSearch || view === "trash" ? "/" : currentPath;
+    const googleUpload = async (
+        files: File[],
+        folderId = googleFolderId,
+        allowPublicExposure = false,
+    ) => {
+        if (!files.length || googleUploading) return;
+        if (googleKind !== "files" || scopedQuery) {
+            notify(t("Open a Google Drive folder before uploading."), true);
+            return;
+        }
+        setGoogleUploading(true);
+        try {
+            const count = await googleDriveApi.uploadFiles(
+                folderId,
+                files,
+                undefined,
+                allowPublicExposure,
+            );
+            notify(t("{count} file(s) uploaded to Google Drive.", { count }));
+            reloadMetadata();
+        } catch (error) {
+            if (
+                error instanceof ApiError &&
+                error.code ===
+                    "GOOGLE_DRIVE_PUBLIC_EXPOSURE_CONFIRMATION_REQUIRED" &&
+                !allowPublicExposure
+            )
+                setGoogleUploadConfirm({ files, folderId });
+            else notify(googleDriveErrorMessage(error), true);
+        } finally {
+            setGoogleUploading(false);
+        }
+    };
+    useEffect(() => {
+        if (!googleUploading) return;
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [googleUploading]);
     const addFiles = (files: File[]) => {
         if (!authenticated || isPublic) return;
+        if (isGoogle) {
+            setNewOpen(false);
+            void googleUpload(files);
+            return;
+        }
         if (admissionPaused) {
             notify(
-                t("Restart TGDrive to apply the saved connection changes before uploading."),
+                t(
+                    "Restart TGDrive to apply the saved connection changes before uploading.",
+                ),
                 true,
             );
             return;
@@ -1034,9 +1247,17 @@ export default function App() {
     };
     const pickFiles = () => {
         setNewOpen(false);
+        if (isGoogle) {
+            if (googleKind !== "files" || scopedQuery)
+                notify(t("Open a Google Drive folder before uploading."), true);
+            else fileInput.current?.click();
+            return;
+        }
         if (admissionPaused) {
             notify(
-                t("Restart TGDrive to apply the saved connection changes before uploading."),
+                t(
+                    "Restart TGDrive to apply the saved connection changes before uploading.",
+                ),
                 true,
             );
             return;
@@ -1047,9 +1268,18 @@ export default function App() {
     };
     const pickFolder = () => {
         if (!authenticated || isPublic) return;
+        if (isGoogle) {
+            setNewOpen(false);
+            if (googleKind !== "files" || scopedQuery)
+                notify(t("Open a Google Drive folder before uploading."), true);
+            else folderInput.current?.click();
+            return;
+        }
         if (admissionPaused) {
             notify(
-                t("Restart TGDrive to apply the saved connection changes before uploading."),
+                t(
+                    "Restart TGDrive to apply the saved connection changes before uploading.",
+                ),
                 true,
             );
             return;
@@ -1112,7 +1342,7 @@ export default function App() {
                 ? "/share_" + itemPath(item).replace(/^\/+/, "")
                 : itemPath(item);
             names.current.set(path, item.name);
-            navigate(path, "files", location.auth);
+            navigate(path, isGoogle ? "google-drive" : "files", location.auth);
         } else {
             const url = new URL(window.location.href);
             url.searchParams.set("preview", item.id);
@@ -1130,6 +1360,35 @@ export default function App() {
         targets: DriveItem[],
         allowPublic = false,
     ) => {
+        if (isGoogle) {
+            try {
+                const ids = targets.map((item) => item.id);
+                if (type === "trash") await googleDriveApi.trash(ids);
+                else if (type === "restore")
+                    await googleDriveApi.restore(ids, allowPublic);
+                else await googleDriveApi.deletePermanently(ids);
+                notify(
+                    type === "trash"
+                        ? t("Moved to trash. Public access has been removed.")
+                        : type === "restore"
+                          ? t("Restored to your drive.")
+                          : t("Deleted permanently."),
+                );
+                reloadMetadata();
+            } catch (error) {
+                if (
+                    type === "restore" &&
+                    error instanceof ApiError &&
+                    error.code.includes("PUBLIC_EXPOSURE")
+                )
+                    setDialog({ type: "restore", items: targets });
+                else if (type !== "delete" && !allowPublic)
+                    notify(googleDriveErrorMessage(error), true);
+                reloadMetadata();
+                throw error;
+            }
+            return;
+        }
         try {
             const response = await api.bulk(
                 targets.map(itemPath),
@@ -1299,8 +1558,12 @@ export default function App() {
                     !isSearch &&
                     view !== "trash" &&
                     view !== "starred" &&
+                    !(isGoogle && (googleKind !== "files" || scopedQuery)) &&
                     crumbs.length > 1 && (
-                        <nav className="breadcrumbs" aria-label={t("Breadcrumb")}>
+                        <nav
+                            className="breadcrumbs"
+                            aria-label={t("Breadcrumb")}
+                        >
                             {crumbs.slice(0, -1).map((crumb, index) => (
                                 <span key={crumb.path}>
                                     {index > 0 && (
@@ -1313,6 +1576,9 @@ export default function App() {
                                         href={
                                             "/?" +
                                             new URLSearchParams({
+                                                ...(isGoogle
+                                                    ? { view: "google-drive" }
+                                                    : {}),
                                                 path: crumb.path,
                                                 ...(location.auth
                                                     ? { auth: location.auth }
@@ -1323,7 +1589,9 @@ export default function App() {
                                             event.preventDefault();
                                             navigate(
                                                 crumb.path,
-                                                "files",
+                                                isGoogle
+                                                    ? "google-drive"
+                                                    : "files",
                                                 location.auth,
                                             );
                                         }}
@@ -1344,7 +1612,9 @@ export default function App() {
                     {config.demo_data && (
                         <span
                             className="demo-marker"
-                            title={t("Synthetic local preview content and metrics")}
+                            title={t(
+                                "Synthetic local preview content and metrics",
+                            )}
                         >
                             {t("Demo")}
                         </span>
@@ -1360,7 +1630,9 @@ export default function App() {
                 )}
                 {view === "trash" && (
                     <p className="page-subtitle">
-                        {t("Trashed items cannot be opened through public links.")}
+                        {t(
+                            "Trashed items cannot be opened through public links.",
+                        )}
                     </p>
                 )}
             </div>
@@ -1443,8 +1715,12 @@ export default function App() {
                     />
                     <span id="search-help" className="sr-only">
                         {view === "files"
-                            ? t("Search names across your drive. Press Escape to return to the previous folder.")
-                            : t("Search this page. Press Escape to clear the search.")}
+                            ? t(
+                                  "Search names across your drive. Press Escape to return to the previous folder.",
+                              )
+                            : t(
+                                  "Search this page. Press Escape to clear the search.",
+                              )}
                     </span>
                     {mobile && !query && (
                         <button
@@ -1484,7 +1760,9 @@ export default function App() {
             {configLoad === "error" ? (
                 <>
                     <p>
-                        {t("Configuration and management are unavailable until TGDrive’s configuration can be loaded. You can continue using file features.")}
+                        {t(
+                            "Configuration and management are unavailable until TGDrive’s configuration can be loaded. You can continue using file features.",
+                        )}
                     </p>
                     <p className="settings-help">{configError}</p>
                     <button
@@ -1553,6 +1831,42 @@ export default function App() {
                         setToast(null);
                     }}
                 />
+                {googleUploadConfirm && (
+                    <Modal
+                        title={t("Publicly Shared Destination")}
+                        onClose={() => setGoogleUploadConfirm(null)}
+                    >
+                        <p>
+                            {t(
+                                "This folder is publicly shared. Uploading here will make these files available through the existing public link.",
+                            )}
+                        </p>
+                        <div className="dialog-actions">
+                            <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => setGoogleUploadConfirm(null)}
+                            >
+                                {t("Cancel")}
+                            </button>
+                            <button
+                                type="button"
+                                className="primary-button"
+                                onClick={() => {
+                                    const pending = googleUploadConfirm;
+                                    setGoogleUploadConfirm(null);
+                                    void googleUpload(
+                                        pending.files,
+                                        pending.folderId,
+                                        true,
+                                    );
+                                }}
+                            >
+                                {t("Upload and Allow Public Access")}
+                            </button>
+                        </div>
+                    </Modal>
+                )}
                 {toast && <Toast toast={toast} close={() => setToast(null)} />}
             </>
         );
@@ -1571,7 +1885,9 @@ export default function App() {
                 <main id="main-content" className="channel-recovery-main">
                     <h1>{t("Storage recovery")}</h1>
                     <p className="channel-recovery-intro">
-                        {t("Your MongoDB catalog needs recovery. File changes are paused while you restore it.")}
+                        {t(
+                            "Your MongoDB catalog needs recovery. File changes are paused while you restore it.",
+                        )}
                     </p>
                     {configLoad === "ready" ? (
                         <>
@@ -1637,7 +1953,7 @@ export default function App() {
                         aria-expanded={newOpen}
                         aria-controls="new-menu"
                         onClick={() => {
-                            if (view !== "files") {
+                            if (view !== "files" && view !== "google-drive") {
                                 navigate("/", "files");
                                 setNewOpen(true);
                             } else setNewOpen(!newOpen);
@@ -1836,13 +2152,20 @@ export default function App() {
                     event.preventDefault();
                     if (isPublic) return;
                     if (
-                        view !== "files" ||
+                        (view !== "files" && !isGoogle) ||
                         isSearch ||
+                        (isGoogle && (googleKind !== "files" || scopedQuery)) ||
                         dialog ||
                         folderSelection
                     ) {
                         notify(
-                            t("Open a folder in My Files before dropping files."),
+                            isGoogle
+                                ? t(
+                                      "Open a Google Drive folder before uploading.",
+                                  )
+                                : t(
+                                      "Open a folder in My Files before dropping files.",
+                                  ),
                             true,
                         );
                         return;
@@ -1853,7 +2176,9 @@ export default function App() {
                         )
                     ) {
                         notify(
-                            t("Use New → Upload Folder to keep the folder structure."),
+                            t(
+                                "Use New → Upload Folder to keep the folder structure.",
+                            ),
                             true,
                         );
                         return;
@@ -1892,18 +2217,20 @@ export default function App() {
                             >
                                 <BrandLogo size="compact" />
                             </a>
-                            {view === "files" && !isSearch && !dialog && (
-                                <button
-                                    id="compact-new-button"
-                                    disabled={admissionPaused}
-                                    className="mobile-new primary-button"
-                                    onClick={() => setNewOpen(!newOpen)}
-                                    aria-expanded={newOpen}
-                                    aria-controls="new-menu"
-                                >
-                                    <Plus size={18} /> {t("New")}
-                                </button>
-                            )}
+                            {(view === "files" || isGoogle) &&
+                                !isSearch &&
+                                !dialog && (
+                                    <button
+                                        id="compact-new-button"
+                                        disabled={admissionPaused}
+                                        className="mobile-new primary-button"
+                                        onClick={() => setNewOpen(!newOpen)}
+                                        aria-expanded={newOpen}
+                                        aria-controls="new-menu"
+                                    >
+                                        <Plus size={18} /> {t("New")}
+                                    </button>
+                                )}
                         </>
                     )}
                     {mobile && <ThemeControl />}
@@ -1923,10 +2250,14 @@ export default function App() {
                             <ShieldAlert size={20} />
                             <div>
                                 <strong>
-                                    {t("Restart TGDrive to apply connection changes")}
+                                    {t(
+                                        "Restart TGDrive to apply connection changes",
+                                    )}
                                 </strong>
                                 <p>
-                                    {t("File changes and new uploads are paused. You can still browse, preview and download.")}
+                                    {t(
+                                        "File changes and new uploads are paused. You can still browse, preview and download.",
+                                    )}
                                 </p>
                             </div>
                             {view !== "connections" && (
@@ -1969,99 +2300,262 @@ export default function App() {
                         />
                     )}
                     {isFiles ? (
-                        <FileBrowser
-                            header={pageHeading}
-                            searchQuery={
-                                ["trash", "starred"].includes(view)
-                                    ? scopedQuery
-                                    : ""
-                            }
-                            directory={directory}
-                            listingKey={listingKey}
-                            shareRefreshKey={JSON.stringify([
-                                view,
-                                isSearch ? "search" : currentPath,
-                                metadataRefresh,
-                            ])}
-                            highlightId={location.highlightId}
-                            loading={loading}
-                            refreshing={listingRefreshAction.refreshing}
-                            error={loadError}
-                            isPublic={isPublic}
-                            isTrash={view === "trash"}
-                            isStarred={view === "starred"}
-                            onStar={(item) => {
-                                void api
-                                    .star(itemPath(item), !item.starred)
-                                    .then(() => {
-                                        notify(
-                                            item.starred
-                                                ? t("Removed from Starred.")
-                                                : t("Added to Starred."),
+                        <>
+                            {isGoogle && oauthResult && (
+                                <div
+                                    className="restart-required-banner"
+                                    role="status"
+                                >
+                                    <Cloud size={20} />
+                                    <div>
+                                        <p>
+                                            {oauthResult === "connected"
+                                                ? t("Google Drive connected.")
+                                                : t(
+                                                      "Google Drive connection failed. Try again.",
+                                                  )}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                            {isGoogle &&
+                                googleStatus &&
+                                !googleStatus.connected && (
+                                    <div
+                                        className="restart-required-banner"
+                                        role="status"
+                                    >
+                                        <Cloud size={20} />
+                                        <div>
+                                            <strong>
+                                                {t(
+                                                    "Google Drive is not connected.",
+                                                )}
+                                            </strong>
+                                            <p>
+                                                {t(
+                                                    "Connect your own Google Drive from Connections to browse and manage it here.",
+                                                )}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="text-button"
+                                            onClick={() =>
+                                                navigate("/", "connections")
+                                            }
+                                        >
+                                            {t("Open Connections")}
+                                        </button>
+                                    </div>
+                                )}
+                            {isGoogle &&
+                                googleStatus?.connected &&
+                                googleStatus.reconnect_required && (
+                                    <div
+                                        className="restart-required-banner"
+                                        role="status"
+                                    >
+                                        <ShieldAlert size={20} />
+                                        <div>
+                                            <strong>
+                                                {t(
+                                                    "Reconnect Google Drive for full access",
+                                                )}
+                                            </strong>
+                                            <p>
+                                                {t(
+                                                    "This connection is read-only. Browsing, preview, download, import and sharing still work. Reconnect and approve full Drive access before changing files.",
+                                                )}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="text-button"
+                                            onClick={() =>
+                                                navigate("/", "connections")
+                                            }
+                                        >
+                                            {t("Open Connections")}
+                                        </button>
+                                    </div>
+                                )}
+                            {isGoogle && googleUploading && (
+                                <div
+                                    className="restart-required-banner"
+                                    role="status"
+                                >
+                                    <Cloud size={20} />
+                                    <div>
+                                        <p>
+                                            {t(
+                                                "Uploading to Google Drive. Keep this tab open until it finishes.",
+                                            )}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                            {isGoogle && (
+                                <nav
+                                    className="google-subnav"
+                                    aria-label="Google Drive"
+                                >
+                                    <button
+                                        type="button"
+                                        className="text-button"
+                                        aria-pressed={googleKind === "files"}
+                                        onClick={() =>
+                                            navigate("/", "google-drive")
+                                        }
+                                    >
+                                        {t("My Drive")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="text-button"
+                                        aria-pressed={googleKind === "starred"}
+                                        onClick={() =>
+                                            navigate(
+                                                "/gstarred",
+                                                "google-drive",
+                                            )
+                                        }
+                                    >
+                                        {t("Starred")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="text-button"
+                                        aria-pressed={googleKind === "trash"}
+                                        onClick={() =>
+                                            navigate("/gtrash", "google-drive")
+                                        }
+                                    >
+                                        {t("Trash")}
+                                    </button>
+                                </nav>
+                            )}
+                            <FileBrowser
+                                header={pageHeading}
+                                searchQuery={
+                                    [
+                                        "trash",
+                                        "starred",
+                                        "google-drive",
+                                    ].includes(view)
+                                        ? scopedQuery
+                                        : ""
+                                }
+                                source={isGoogle ? "google_drive" : "tgdrive"}
+                                directory={directory}
+                                listingKey={listingKey}
+                                shareRefreshKey={JSON.stringify([
+                                    view,
+                                    isSearch ? "search" : currentPath,
+                                    metadataRefresh,
+                                ])}
+                                highlightId={location.highlightId}
+                                loading={loading}
+                                refreshing={listingRefreshAction.refreshing}
+                                error={loadError}
+                                isPublic={isPublic}
+                                isTrash={
+                                    view === "trash" ||
+                                    (isGoogle && googleKind === "trash")
+                                }
+                                isStarred={
+                                    view === "starred" ||
+                                    (isGoogle && googleKind === "starred")
+                                }
+                                onStar={(item) => {
+                                    void (
+                                        isGoogle
+                                            ? googleDriveApi.star(
+                                                  [item.id],
+                                                  !item.starred,
+                                              )
+                                            : api.star(
+                                                  itemPath(item),
+                                                  !item.starred,
+                                              )
+                                    )
+                                        .then(() => {
+                                            notify(
+                                                item.starred
+                                                    ? t("Removed from Starred.")
+                                                    : t("Added to Starred."),
+                                            );
+                                            reload();
+                                        })
+                                        .catch((error) =>
+                                            notify(
+                                                isGoogle
+                                                    ? googleDriveErrorMessage(
+                                                          error,
+                                                      )
+                                                    : errorMessage(error),
+                                                true,
+                                            ),
                                         );
-                                        reload();
-                                    })
-                                    .catch((error) =>
-                                        notify(errorMessage(error), true),
-                                    );
-                            }}
-                            isSearch={isSearch}
-                            auth={location.auth}
-                            onReload={() =>
-                                void listingRefreshAction.run(
-                                    async () => {
-                                        invalidateMetadata();
-                                        return (
-                                            listingRefresh.current?.request() ??
-                                            false
-                                        );
-                                    },
-                                    view === "trash"
-                                        ? t("Trash refreshed.")
-                                        : view === "starred"
-                                          ? t("Starred files refreshed.")
-                                          : t("Files refreshed."),
-                                )
-                            }
-                            onUpload={pickFiles}
-                            onOpen={open}
-                            onDialog={setDialog}
-                            onAction={(type, targets) =>
-                                void action(type, targets).catch(() => {})
-                            }
-                            searchPagination={
-                                isSearch
-                                    ? {
-                                          offset: searchOffset,
-                                          hasMore: searchMore,
-                                          onPrevious: () =>
-                                              setSearchOffset(
-                                                  Math.max(
-                                                      0,
-                                                      searchOffset - 100,
-                                                  ),
-                                              ),
-                                          onNext: () => {
-                                              if (nextSearchOffset !== null)
+                                }}
+                                isSearch={isSearch}
+                                auth={location.auth}
+                                onReload={() =>
+                                    void listingRefreshAction.run(
+                                        async () => {
+                                            invalidateMetadata();
+                                            return (
+                                                listingRefresh.current?.request() ??
+                                                false
+                                            );
+                                        },
+                                        view === "trash"
+                                            ? t("Trash refreshed.")
+                                            : view === "starred"
+                                              ? t("Starred files refreshed.")
+                                              : t("Files refreshed."),
+                                    )
+                                }
+                                onUpload={pickFiles}
+                                onOpen={open}
+                                onDialog={setDialog}
+                                onAction={(type, targets) =>
+                                    void action(type, targets).catch(() => {})
+                                }
+                                searchPagination={
+                                    isSearch
+                                        ? {
+                                              offset: searchOffset,
+                                              hasMore: searchMore,
+                                              onPrevious: () =>
                                                   setSearchOffset(
-                                                      nextSearchOffset,
-                                                  );
-                                          },
-                                      }
-                                    : undefined
-                            }
-                            searchItems={isSearch ? searchItems : undefined}
-                            searchSort={isSearch ? searchSort : undefined}
-                            searchOrder={isSearch ? searchOrder : undefined}
-                            onSearchOrder={(value) => {
-                                setSearchOrder(value);
-                                setSearchOffset(0);
-                            }}
-                            onSearchSort={(value) => {
-                                setSearchSort(value);
-                                setSearchOffset(0);
-                            }}
-                        />
+                                                      Math.max(
+                                                          0,
+                                                          searchOffset - 100,
+                                                      ),
+                                                  ),
+                                              onNext: () => {
+                                                  if (nextSearchOffset !== null)
+                                                      setSearchOffset(
+                                                          nextSearchOffset,
+                                                      );
+                                              },
+                                          }
+                                        : undefined
+                                }
+                                searchItems={isSearch ? searchItems : undefined}
+                                searchSort={isSearch ? searchSort : undefined}
+                                searchOrder={isSearch ? searchOrder : undefined}
+                                onSearchOrder={(value) => {
+                                    setSearchOrder(value);
+                                    setSearchOffset(0);
+                                }}
+                                onSearchSort={(value) => {
+                                    setSearchSort(value);
+                                    setSearchOffset(0);
+                                }}
+                            />
+                        </>
                     ) : view === "shares" ? (
                         <SharesView
                             query={scopedQuery}
@@ -2070,40 +2564,40 @@ export default function App() {
                             onNotice={notify}
                             onChange={reloadMetadata}
                             onLocate={(share) =>
-                                navigate(
-                                    share.folder_path ||
-                                        share.path.slice(
-                                            0,
-                                            share.path.lastIndexOf("/"),
-                                        ) ||
-                                        "/",
-                                    "files",
-                                    "",
-                                    false,
-                                    {
-                                        tgdriveHighlight:
-                                            share.node_id ||
-                                            share.path.split("/").pop(),
-                                        tgdriveReveal: true,
-                                    },
-                                )
+                                share.source === "google_drive"
+                                    ? navigate(
+                                          share.parent_id
+                                              ? "/" + share.parent_id
+                                              : "/",
+                                          "google-drive",
+                                          "",
+                                          false,
+                                          {
+                                              tgdriveHighlight:
+                                                  share.requested_id ||
+                                                  share.google_id ||
+                                                  share.node_id,
+                                              tgdriveReveal: true,
+                                          },
+                                      )
+                                    : navigate(
+                                          share.folder_path ||
+                                              share.path.slice(
+                                                  0,
+                                                  share.path.lastIndexOf("/"),
+                                              ) ||
+                                              "/",
+                                          "files",
+                                          "",
+                                          false,
+                                          {
+                                              tgdriveHighlight:
+                                                  share.node_id ||
+                                                  share.path.split("/").pop(),
+                                              tgdriveReveal: true,
+                                          },
+                                      )
                             }
-                        />
-                    ) : view === "google-drive" ? (
-                        <GoogleDriveView
-                            destination={destination}
-                            destinationName={
-                                destination === "/"
-                                    ? t("My Files")
-                                    : names.current.get(destination) ||
-                                      t("Folder")
-                            }
-                            demoMode={demoReadOnly}
-                            onNotice={notify}
-                            onOpenConnections={() =>
-                                navigate("/", "connections")
-                            }
-                            onOpenTransfers={() => navigate("/", "activity")}
                         />
                     ) : view === "preloads" ? (
                         <Preloads
@@ -2175,7 +2669,9 @@ export default function App() {
                                                 setTimezone(value.timezone);
                                                 void loadConfig();
                                                 notify(
-                                                    t("Performance settings saved."),
+                                                    t(
+                                                        "Performance settings saved.",
+                                                    ),
                                                 );
                                                 reload();
                                             }}
@@ -2251,28 +2747,45 @@ export default function App() {
                         </button>
                         <button
                             onClick={() => {
+                                if (
+                                    isGoogle &&
+                                    (googleKind !== "files" || scopedQuery)
+                                ) {
+                                    notify(
+                                        t(
+                                            "Open a Google Drive folder before creating a folder.",
+                                        ),
+                                        true,
+                                    );
+                                    setNewOpen(false);
+                                    return;
+                                }
                                 setDialog({ type: "folder" });
                                 setNewOpen(false);
                             }}
                         >
                             <FolderPlus size={18} /> {t("New Folder")}
                         </button>
-                        <button
-                            onClick={() => {
-                                setDialog({ type: "url" });
-                                setNewOpen(false);
-                            }}
-                        >
-                            <Globe size={18} /> {t("Upload from URL")}
-                        </button>
-                        <button
-                            onClick={() => {
-                                setDialog({ type: "torrent" });
-                                setNewOpen(false);
-                            }}
-                        >
-                            <Magnet size={18} /> {t("Import torrent")}
-                        </button>
+                        {!isGoogle && (
+                            <button
+                                onClick={() => {
+                                    setDialog({ type: "url" });
+                                    setNewOpen(false);
+                                }}
+                            >
+                                <Globe size={18} /> {t("Upload from URL")}
+                            </button>
+                        )}
+                        {!isGoogle && (
+                            <button
+                                onClick={() => {
+                                    setDialog({ type: "torrent" });
+                                    setNewOpen(false);
+                                }}
+                            >
+                                <Magnet size={18} /> {t("Import torrent")}
+                            </button>
+                        )}
                     </div>
                 </>
             )}
@@ -2300,6 +2813,10 @@ export default function App() {
                 onChange={(event) => {
                     const selected = Array.from(event.target.files || []);
                     event.target.value = "";
+                    if (isGoogle) {
+                        void googleUpload(selected);
+                        return;
+                    }
                     setFolderSelection({
                         files: selected,
                         destination: folderDestination.current.path,
@@ -2330,14 +2847,33 @@ export default function App() {
             )}
             {dialog && (
                 <ActionDialog
-                    key={dialog.type + ("item" in dialog ? dialog.item.id : "")}
+                    key={
+                        dialog.type +
+                        ("item" in dialog
+                            ? dialog.item.id
+                            : "items" in dialog
+                              ? dialog.items.map((item) => item.id).join(",")
+                              : "")
+                    }
                     dialog={dialog}
-                    destination={destination}
+                    destination={isGoogle ? "/" : destination}
                     auth={location.auth}
+                    source={isGoogle ? "google_drive" : "tgdrive"}
+                    googleFolderId={googleFolderId}
+                    importDestination="/"
+                    importDestinationName={t("My Files")}
+                    onOpenTransfers={() => {
+                        setDialog(null);
+                        navigate("/", "activity");
+                    }}
                     onClose={closeDialog}
                     onChanged={() => {
                         reloadMetadata();
-                        if (dialog.type !== "download-link") setDialog(null);
+                        if (
+                            dialog.type !== "download-link" &&
+                            dialog.type !== "import"
+                        )
+                            setDialog(null);
                     }}
                     onNotice={notify}
                     onDelete={(targets) => action("delete", targets)}
@@ -2351,7 +2887,9 @@ export default function App() {
                     onClose={() => setDemoFilesReadOnly(false)}
                 >
                     <p>
-                        {t("Demo Files and its contents are read-only for demo visitors. You can open, preview and download them. Open My Files to upload files, create folders and try changes outside Demo Files.")}
+                        {t(
+                            "Demo Files and its contents are read-only for demo visitors. You can open, preview and download them. Open My Files to upload files, create folders and try changes outside Demo Files.",
+                        )}
                     </p>
                     <div className="dialog-actions">
                         <button

@@ -192,7 +192,7 @@ authorizations are revoked.
 
 Google Drive is a separate installer-owned connection. OAuth credentials and
 tokens live in the private MongoDB settings collection, masked by the API;
-only fixed Google endpoints are contacted with the read-only Drive scope.
+only fixed Google endpoints are contacted with the full Drive scope for new connections (older read-only connections keep reading and sharing until reconnected).
 Live listing and download proxying do not copy files. Import creates a durable
 `google_drive` parent job, walks the selected file or folder, stages one file
 at a time under the shared staging budget, and uploads through the normal

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from contextlib import asynccontextmanager
@@ -17,6 +18,7 @@ from tests.support.app_fixtures import app_client as app_client
 from tests.support.mongo_fixtures import FakeMongoBackend, register_test_backend
 from tgdrive.google_drive.service import (
     DRIVE_API,
+    DRIVE_UPLOAD_API,
     GOOGLE_OAUTH_ENDPOINT,
     REVOKE_URL,
     SCOPE,
@@ -60,44 +62,236 @@ class FakeStream:
 
 
 class FakeGoogleTransport:
+    """In-memory Drive double: metadata, listing, mutations and uploads.
+
+    ``files`` rows carry ``parents`` exactly like Drive, and listings are
+    derived from them, so share-scope, move, copy and trash tests exercise
+    the same parent chains the service checks.  Nothing here ever touches
+    the network or a real file.
+    """
+
     def __init__(self):
         self.calls = []
         self.revoked = []
         self.refresh_error = False
+        # Scope Google reports as granted on the authorization-code exchange.
+        self.granted_scope = SCOPE
+        # (method, url needle, status, payload) provider-error injection.
+        self.error_rules = []
+        self.upload_sessions = {}
+        self.upload_chunks = []
+        self._counter = 0
+        locked = {
+            "canEdit": False,
+            "canDelete": False,
+            "canTrash": False,
+            "canRename": False,
+            "canMoveItemWithinDrive": False,
+            "canAddChildren": False,
+            "canDownload": True,
+            "canCopy": False,
+        }
+        thumb = "https://lh3.googleusercontent.com/thumb-123"
         self.files = {
-            "root": row("root", "My Drive", FOLDER),
-            "folder1": row("folder1", "Photos", FOLDER),
-            "folder2": row("folder2", "Nested", FOLDER),
-            "file1": row("file1", "hello.txt", "text/plain", 5),
-            "image1": row("image1", "photo.jpg", "image/jpeg", 10),
-            "video1": row("video1", "clip.mp4", "video/mp4", 10),
-            "file2": row("file2", "nested.bin", "application/octet-stream", 4),
-            "doc1": row("doc1", "Report", DOC),
-            "sheet1": row("sheet1", "Budget", SHEET),
-            "slides1": row("slides1", "Deck", SLIDES),
-            "form1": row("form1", "Survey", FORM),
-            "empty1": row("empty1", "empty.txt", "text/plain", 0),
-            "big1": row("big1", "big.bin", "application/octet-stream", 9999),
+            "root": row("root", "My Drive", FOLDER, parents=[]),
+            "folder1": row("folder1", "Photos", FOLDER, parents=["root"]),
+            "folder2": row("folder2", "Nested", FOLDER, parents=["folder1"]),
+            "file1": row(
+                "file1", "hello.txt", "text/plain", 5, parents=["root", "folder1"]
+            ),
+            "image1": row(
+                "image1",
+                "photo.jpg",
+                "image/jpeg",
+                10,
+                parents=[],
+                thumbnailLink=thumb,
+                hasThumbnail=True,
+            ),
+            "video1": row(
+                "video1",
+                "clip.mp4",
+                "video/mp4",
+                10,
+                parents=[],
+                thumbnailLink=thumb,
+                hasThumbnail=True,
+            ),
+            "file2": row(
+                "file2",
+                "nested.bin",
+                "application/octet-stream",
+                4,
+                parents=["folder2"],
+            ),
+            "doc1": row("doc1", "Report", DOC, parents=["root"]),
+            "sheet1": row("sheet1", "Budget", SHEET, parents=[]),
+            "slides1": row("slides1", "Deck", SLIDES, parents=[]),
+            "form1": row("form1", "Survey", FORM, parents=["root", "folder2"]),
+            "empty1": row("empty1", "empty.txt", "text/plain", 0, parents=[]),
+            "big1": row(
+                "big1", "big.bin", "application/octet-stream", 9999, parents=[]
+            ),
             "shortcut1": row(
                 "shortcut1",
                 "Report link",
                 SHORTCUT,
+                parents=["root"],
                 shortcutDetails={"targetId": "doc1", "targetMimeType": DOC},
             ),
             "shortcut-folder": row(
                 "shortcut-folder",
                 "Photos link",
                 SHORTCUT,
+                parents=[],
                 shortcutDetails={
                     "targetId": "folder1",
                     "targetMimeType": FOLDER,
                 },
             ),
-        }
-        self.children = {
-            "root": ["folder1", "file1", "doc1", "form1", "shortcut1"],
-            "folder1": ["folder2", "file1"],
-            "folder2": ["file2", "form1"],
+            # A shareable tree plus an outside tree reached only through
+            # shortcuts placed inside the shared folder.
+            "shared1": row("shared1", "Shared Folder", FOLDER, parents=[]),
+            "shared2": row("shared2", "Nested Shared", FOLDER, parents=["shared1"]),
+            "shared-file": row(
+                "shared-file", "deep.txt", "text/plain", 12, parents=["shared2"]
+            ),
+            "shared-notes": row(
+                "shared-notes", "notes.txt", "text/plain", 18, parents=["shared1"]
+            ),
+            "shared-video": row(
+                "shared-video",
+                "shared.mp4",
+                "video/mp4",
+                10,
+                parents=["shared1"],
+                thumbnailLink=thumb,
+                hasThumbnail=True,
+            ),
+            "shared-image": row(
+                "shared-image",
+                "shared.jpg",
+                "image/jpeg",
+                10,
+                parents=["shared1"],
+                thumbnailLink=thumb,
+                hasThumbnail=True,
+            ),
+            "shared-pdf": row(
+                "shared-pdf",
+                "shared.pdf",
+                "application/pdf",
+                8,
+                parents=["shared1"],
+            ),
+            "shortcut-out": row(
+                "shortcut-out",
+                "Outside link",
+                SHORTCUT,
+                parents=["shared1"],
+                shortcutDetails={
+                    "targetId": "outside-file",
+                    "targetMimeType": "text/plain",
+                },
+            ),
+            "shortcut-out-folder": row(
+                "shortcut-out-folder",
+                "Outside folder link",
+                SHORTCUT,
+                parents=["shared1"],
+                shortcutDetails={
+                    "targetId": "outside1",
+                    "targetMimeType": FOLDER,
+                },
+            ),
+            "outside1": row("outside1", "Outside", FOLDER, parents=[]),
+            "outside-file": row(
+                "outside-file",
+                "outside.txt",
+                "text/plain",
+                14,
+                parents=["outside1"],
+            ),
+            # Management fixtures.
+            "dest1": row("dest1", "Destination", FOLDER, parents=[]),
+            "dest-conflict": row("dest-conflict", "Conflict", FOLDER, parents=[]),
+            "conflict-file": row(
+                "conflict-file",
+                "hello.txt",
+                "text/plain",
+                5,
+                parents=["dest-conflict"],
+            ),
+            "copy-src": row("copy-src", "Copy Source", FOLDER, parents=[]),
+            "copy-child": row("copy-child", "Child", FOLDER, parents=["copy-src"]),
+            "copy-file": row(
+                "copy-file", "copy-me.txt", "text/plain", 7, parents=["copy-src"]
+            ),
+            "copy-deep": row(
+                "copy-deep", "deep-copy.txt", "text/plain", 9, parents=["copy-child"]
+            ),
+            "locked1": row(
+                "locked1",
+                "locked.txt",
+                "text/plain",
+                4,
+                parents=[],
+                capabilities=dict(locked),
+            ),
+            "locked-folder": row(
+                "locked-folder",
+                "Locked Folder",
+                FOLDER,
+                parents=[],
+                capabilities=dict(locked),
+            ),
+            "locked-trashed": row(
+                "locked-trashed",
+                "locked-trashed.txt",
+                "text/plain",
+                4,
+                parents=[],
+                trashed=True,
+                capabilities=dict(locked),
+            ),
+            "trashed1": row(
+                "trashed1",
+                "trashed.txt",
+                "text/plain",
+                4,
+                parents=[],
+                trashed=True,
+            ),
+            "starred1": row(
+                "starred1",
+                "starred.txt",
+                "text/plain",
+                7,
+                parents=[],
+                starred=True,
+            ),
+            "quoted1": row("quoted1", "o'clock.txt", "text/plain", 5, parents=[]),
+            "public-dest": row("public-dest", "Public Dest", FOLDER, parents=[]),
+            "restore-parent": row(
+                "restore-parent", "Restore Parent", FOLDER, parents=[]
+            ),
+            "trashed-child": row(
+                "trashed-child",
+                "trashed-child.txt",
+                "text/plain",
+                5,
+                parents=["restore-parent"],
+                trashed=True,
+            ),
+            "evil-thumb": row(
+                "evil-thumb",
+                "evil.jpg",
+                "image/jpeg",
+                10,
+                parents=[],
+                thumbnailLink="https://evil.example.com/thumb.jpg",
+                hasThumbnail=True,
+            ),
         }
         self.contents = {
             "file1": b"hello",
@@ -106,79 +300,327 @@ class FakeGoogleTransport:
             "file2": b"data",
             "empty1": b"",
             "big1": b"x" * 9999,
+            "shared-file": b"deep-content",
+            "shared-notes": b"hello shared text\n",
+            "shared-video": b"0123456789",
+            "shared-image": b"jpeg-bytes",
+            "shared-pdf": b"%PDF-1.4",
+            "outside-file": b"outside-secret",
+            "conflict-file": b"other",
+            "copy-file": b"copy-me",
+            "copy-deep": b"deep-copy",
+            "locked1": b"lock",
+            "locked-trashed": b"lock",
+            "trashed1": b"gone",
+            "starred1": b"starred",
+            "quoted1": b"quote",
+            "trashed-child": b"child",
+            "evil-thumb": b"jpeg-bytes",
         }
         self.exports = {
             "doc1": b"docx-bytes",
             "sheet1": b"xlsx-bytes",
             "slides1": b"pptx-bytes",
         }
+        self.export_texts = {
+            "doc1": b"Report body text\n",
+            "sheet1": b"a,b\n1,2\n",
+            "slides1": b"Deck text\n",
+        }
+        self.thumbnail_content = b"\xff\xd8thumb-jpeg"
 
-    async def request_json(self, method, url, *, headers=None, params=None, data=None):
-        self.calls.append((method, url, headers, params, data))
+    # -- helpers ---------------------------------------------------------
+    def _next_id(self, prefix):
+        self._counter += 1
+        return f"{prefix}{self._counter}"
+
+    def add_item(self, file_id, name, mime, content=None, parents=(), **extra):
+        size = len(content) if content is not None else extra.pop("size", None)
+        self.files[file_id] = row(
+            file_id, name, mime, size, parents=list(parents), **extra
+        )
+        if content is not None:
+            self.contents[file_id] = content
+        return self.files[file_id]
+
+    @staticmethod
+    def _unescape(value):
+        return value.replace("\\'", "'").replace("\\\\", "\\")
+
+    def _list(self, params):
+        query = params.get("q") or ""
+        rows = list(self.files.values())
+        parent = re.search(r"'((?:\\.|[^'])*)' in parents", query)
+        if parent:
+            wanted = self._unescape(parent.group(1))
+            rows = [item for item in rows if wanted in (item.get("parents") or [])]
+        if "trashed = true" in query:
+            rows = [item for item in rows if item.get("trashed")]
+        elif "trashed = false" in query:
+            rows = [item for item in rows if not item.get("trashed")]
+        if "starred = true" in query:
+            rows = [item for item in rows if item.get("starred")]
+        name = re.search(r"name contains '((?:\\.|[^'])*)'", query)
+        if name:
+            wanted = self._unescape(name.group(1)).casefold()
+            rows = [item for item in rows if wanted in str(item["name"]).casefold()]
+        offset = int(params.get("pageToken") or 0)
+        size = int(params["pageSize"])
+        page = rows[offset : offset + size]
+        payload = {"files": copy.deepcopy(page)}
+        if offset + size < len(rows):
+            payload["nextPageToken"] = str(offset + size)
+        return 200, payload
+
+    def _create(self, body):
+        file_id = self._next_id("created")
+        item = row(
+            file_id,
+            body.get("name") or "Untitled",
+            body.get("mimeType") or "application/octet-stream",
+            parents=list(body.get("parents") or []),
+        )
+        self.files[file_id] = item
+        return 201, copy.deepcopy(item)
+
+    def _patch(self, file_id, params, body):
+        item = self.files.get(file_id)
+        if item is None:
+            return 404, {"error": {"message": "provider detail"}}
+        for key, value in (body or {}).items():
+            item[key] = value
+        parents = list(item.get("parents") or [])
+        for parent in (params.get("removeParents") or "").split(","):
+            if parent and parent in parents:
+                parents.remove(parent)
+        for parent in (params.get("addParents") or "").split(","):
+            if parent and parent not in parents:
+                parents.append(parent)
+        item["parents"] = parents
+        return 200, copy.deepcopy(item)
+
+    def _copy(self, file_id, body):
+        source = self.files.get(file_id)
+        if source is None:
+            return 404, {"error": {"message": "provider detail"}}
+        new_id = self._next_id("copy")
+        item = copy.deepcopy(source)
+        item["id"] = new_id
+        item["name"] = (body or {}).get("name") or source["name"]
+        item["parents"] = list((body or {}).get("parents") or [])
+        item.pop("trashed", None)
+        self.files[new_id] = item
+        if file_id in self.contents:
+            self.contents[new_id] = self.contents[file_id]
+        if file_id in self.exports:
+            self.exports[new_id] = self.exports[file_id]
+        if file_id in self.export_texts:
+            self.export_texts[new_id] = self.export_texts[file_id]
+        return 201, copy.deepcopy(item)
+
+    # -- transport interface ---------------------------------------------
+    async def request_json(
+        self, method, url, *, headers=None, params=None, data=None, json_body=None
+    ):
+        status, payload, _headers = await self.request_json_with_headers(
+            method,
+            url,
+            headers=headers,
+            params=params,
+            data=data,
+            json_body=json_body,
+        )
+        return status, payload
+
+    async def request_json_with_headers(
+        self, method, url, *, headers=None, params=None, data=None, json_body=None
+    ):
+        params = params or {}
+        self.calls.append(
+            (method, url, headers, params, data if data is not None else json_body)
+        )
+        for rule_method, needle, status, payload in self.error_rules:
+            if rule_method == method and needle in url:
+                return status, copy.deepcopy(payload), {}
         if url == GOOGLE_OAUTH_ENDPOINT:
             if data["grant_type"] == "authorization_code":
                 assert data["code"] == "auth-code"
                 assert data["code_verifier"]
-                return 200, {
-                    "access_token": "access-1",
-                    "refresh_token": "refresh-1",
-                    "expires_in": 3600,
-                }
+                return (
+                    200,
+                    {
+                        "access_token": "access-1",
+                        "refresh_token": "refresh-1",
+                        "expires_in": 3600,
+                        "scope": self.granted_scope,
+                    },
+                    {},
+                )
             if self.refresh_error:
-                return 400, {"error": "invalid_grant"}
-            return 200, {"access_token": "access-2", "expires_in": 3600}
+                return 400, {"error": "invalid_grant"}, {}
+            return 200, {"access_token": "access-2", "expires_in": 3600}, {}
         if url == REVOKE_URL:
             self.revoked.append(data["token"])
-            return 200, {}
+            return 200, {}, {}
         if url == DRIVE_API + "/about":
-            return 200, {
-                "user": {
-                    "displayName": "Test User",
-                    "emailAddress": "user@example.com",
-                }
+            return (
+                200,
+                {
+                    "user": {
+                        "displayName": "Test User",
+                        "emailAddress": "user@example.com",
+                    }
+                },
+                {},
+            )
+        if url == DRIVE_UPLOAD_API + "/files" and method == "POST":
+            session_id = self._next_id("upload-session-")
+            self.upload_sessions[session_id] = {
+                "name": (json_body or {}).get("name"),
+                "parents": list((json_body or {}).get("parents") or []),
+                "mime_type": (headers or {}).get("X-Upload-Content-Type"),
+                "size": int((headers or {}).get("X-Upload-Content-Length") or 0),
+                "content": bytearray(),
             }
+            location = (
+                "https://www.googleapis.com/upload/drive/v3/files"
+                f"?upload_id={session_id}"
+            )
+            return 200, {}, {"location": location}
         if url == DRIVE_API + "/files":
-            folder_id = re.search(r"'([^']+)' in parents", params["q"]).group(1)
-            ids = self.children.get(folder_id, [])
-            offset = int(params.get("pageToken") or 0)
-            size = int(params["pageSize"])
-            page = ids[offset : offset + size]
-            payload = {"files": [self.files[file_id] for file_id in page]}
-            if offset + size < len(ids):
-                payload["nextPageToken"] = str(offset + size)
-            return 200, payload
+            if method == "GET":
+                status, payload = self._list(params)
+                return status, payload, {}
+            if method == "POST":
+                status, payload = self._create(json_body or {})
+                return status, payload, {}
         if url.startswith(DRIVE_API + "/files/"):
-            file_id = url.rsplit("/", 1)[-1]
-            if file_id not in self.files:
-                return 404, {"error": {"message": "provider detail"}}
-            return 200, self.files[file_id]
-        raise AssertionError(f"Unexpected Google URL: {url}")
+            tail = url[len(DRIVE_API + "/files/") :]
+            if tail.endswith("/copy") and method == "POST":
+                status, payload = self._copy(tail[: -len("/copy")], json_body)
+                return status, payload, {}
+            file_id = tail.rsplit("/", 1)[-1]
+            if method == "GET":
+                if file_id not in self.files:
+                    return 404, {"error": {"message": "provider detail"}}, {}
+                return 200, copy.deepcopy(self.files[file_id]), {}
+            if method == "PATCH":
+                status, payload = self._patch(file_id, params, json_body)
+                return status, payload, {}
+            if method == "DELETE":
+                if file_id not in self.files:
+                    return 404, {"error": {"message": "provider detail"}}, {}
+                del self.files[file_id]
+                self.contents.pop(file_id, None)
+                self.exports.pop(file_id, None)
+                self.export_texts.pop(file_id, None)
+                return 204, {}, {}
+        raise AssertionError(f"Unexpected Google URL: {method} {url}")
+
+    async def upload_chunk(self, url, *, headers, content):
+        self.calls.append(("UPLOAD", url, headers, None, content))
+        self.upload_chunks.append((dict(headers), bytes(content)))
+        session_id = parse_qs(urlsplit(url).query)["upload_id"][0]
+        session = self.upload_sessions[session_id]
+        content_range = headers.get("Content-Range") or ""
+        if content_range == "bytes */0":
+            assert content == b""
+            return 201, self._finish_upload(session), {}
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+        assert match, content_range
+        start, end, total = (int(value) for value in match.groups())
+        assert start == len(session["content"]), (start, len(session["content"]))
+        assert end - start + 1 == len(content)
+        session["content"].extend(content)
+        if end + 1 < total:
+            return 308, {}, {"range": f"bytes=0-{end}"}
+        assert len(session["content"]) == total == session["size"]
+        return 201, self._finish_upload(session), {}
+
+    def _finish_upload(self, session):
+        file_id = self._next_id("uploaded")
+        content = bytes(session["content"])
+        item = row(
+            file_id,
+            session["name"],
+            session["mime_type"] or "application/octet-stream",
+            len(content),
+            parents=list(session["parents"]),
+        )
+        self.files[file_id] = item
+        self.contents[file_id] = content
+        return copy.deepcopy(item)
+
+    @staticmethod
+    def _ranged(content, range_header):
+        if not range_header:
+            return FakeStream(content)
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+        if match is None or not (match.group(1) or match.group(2)):
+            return FakeStream(
+                b"",
+                status=416,
+                headers={"Content-Range": f"bytes */{len(content)}"},
+            )
+        if not match.group(1):
+            suffix = int(match.group(2))
+            if suffix <= 0 or not content:
+                return FakeStream(
+                    b"",
+                    status=416,
+                    headers={"Content-Range": f"bytes */{len(content)}"},
+                )
+            start = max(0, len(content) - suffix)
+            end = len(content) - 1
+        else:
+            start = int(match.group(1))
+            if start >= len(content):
+                return FakeStream(
+                    b"",
+                    status=416,
+                    headers={"Content-Range": f"bytes */{len(content)}"},
+                )
+            end = int(match.group(2)) if match.group(2) else len(content) - 1
+            end = min(end, len(content) - 1)
+        sliced = content[start : end + 1]
+        return FakeStream(
+            sliced,
+            status=206,
+            headers={
+                "Content-Length": str(len(sliced)),
+                "Content-Range": f"bytes {start}-{end}/{len(content)}",
+            },
+        )
 
     @asynccontextmanager
     async def stream(self, url, *, headers, params=None):
         self.calls.append(("STREAM", url, headers, params, None))
+        if "googleusercontent.com" in url:
+            yield FakeStream(
+                self.thumbnail_content,
+                headers={
+                    "Content-Length": str(len(self.thumbnail_content)),
+                    "Content-Type": "image/jpeg",
+                },
+            )
+            return
         file_id = url.rstrip("/").split("/")[-2 if url.endswith("/export") else -1]
         if url.endswith("/export"):
-            yield FakeStream(self.exports[file_id])
-        else:
-            content = self.contents[file_id]
-            range_header = headers.get("Range")
-            if range_header:
-                match = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header)
-                assert match
-                start = int(match.group(1))
-                end = int(match.group(2)) if match.group(2) else len(content) - 1
-                sliced = content[start : end + 1]
-                yield FakeStream(
-                    sliced,
-                    status=206,
-                    headers={
-                        "Content-Length": str(len(sliced)),
-                        "Content-Range": f"bytes {start}-{end}/{len(content)}",
-                    },
-                )
-            else:
-                yield FakeStream(content)
+            mime = (params or {}).get("mimeType") or ""
+            source = (
+                self.export_texts
+                if mime in {"text/plain", "text/csv"}
+                else self.exports
+            )
+            if file_id not in source:
+                yield FakeStream(b"", status=404)
+                return
+            yield self._ranged(source[file_id], headers.get("Range"))
+            return
+        if file_id not in self.contents:
+            yield FakeStream(b"", status=404)
+            return
+        yield self._ranged(self.contents[file_id], headers.get("Range"))
 
     async def close(self):
         pass
@@ -391,8 +833,17 @@ async def test_preview_image_video_range_and_unsupported(google):
         assert name == "clip.mp4"
         assert mime == "video/mp4"
         assert b"".join([chunk async for chunk in response.iter_chunks()]) == b"2345"
+    # Regular Preview also serves downloadable text inline; only items that
+    # cannot be downloaded or exported at all are unsupported previews.
+    async with service.open_download("file1", preview=True) as (
+        response,
+        _name,
+        _mime,
+        _item,
+    ):
+        assert b"".join([chunk async for chunk in response.iter_chunks()]) == b"hello"
     with pytest.raises(GoogleDriveError) as error:
-        async with service.open_download("file1", preview=True):
+        async with service.open_download("form1", preview=True):
             pass
     assert error.value.code == "GOOGLE_DRIVE_UNSUPPORTED"
 

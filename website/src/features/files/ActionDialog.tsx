@@ -20,6 +20,11 @@ import { embedUrl } from "../shares/embedLinks";
 import "./ActionDialog.css";
 import ArchiveDialog, { type ArchiveDialogState } from "./ArchiveDialog";
 import { t, useLanguage } from "../../shared/i18n";
+import {
+    googleDriveApi,
+    googleDriveErrorMessage,
+    googleDriveItem,
+} from "../google-drive/googleDriveApi";
 export type ActionDialogState =
     | ArchiveDialogState
     | { type: "folder" }
@@ -32,6 +37,8 @@ export type ActionDialogState =
     | { type: "restore"; items: DriveItem[] }
     | { type: "preview"; item: DriveItem }
     | { type: "download-link"; item: DriveItem }
+    | { type: "copy"; items: DriveItem[] }
+    | { type: "import"; items: DriveItem[] }
     | { type: "prepare"; item: DriveItem };
 export default function ActionDialog({
     dialog,
@@ -42,6 +49,11 @@ export default function ActionDialog({
     onNotice,
     onDelete,
     onRestore,
+    source = "tgdrive",
+    googleFolderId = "root",
+    importDestination = "/",
+    importDestinationName = "",
+    onOpenTransfers,
 }: {
     dialog: ActionDialogState;
     destination: string;
@@ -51,12 +63,26 @@ export default function ActionDialog({
     onNotice: (message: string, error?: boolean) => void;
     onDelete: (items: DriveItem[]) => Promise<void>;
     onRestore: (items: DriveItem[]) => Promise<void>;
+    source?: "tgdrive" | "google_drive";
+    googleFolderId?: string;
+    importDestination?: string;
+    importDestinationName?: string;
+    onOpenTransfers?: () => void;
 }) {
+    const isGoogle =
+        source === "google_drive" ||
+        ("item" in dialog && dialog.item.source === "google_drive") ||
+        ("items" in dialog &&
+            dialog.items.some((item) => item.source === "google_drive"));
     useLanguage();
-    const originalName = dialog.type === "rename" ? dialog.item.name : "";
+    const originalName =
+        dialog.type === "rename"
+            ? dialog.item.google?.name || dialog.item.name
+            : "";
     const extensionStart = originalName.lastIndexOf(".");
     const extension =
         dialog.type === "rename" &&
+        !isGoogle &&
         dialog.item.type === "file" &&
         extensionStart > 0 &&
         extensionStart < originalName.length - 1
@@ -86,7 +112,9 @@ export default function ActionDialog({
         try {
             await task();
         } catch (error) {
-            setError(errorMessage(error));
+            setError(
+                isGoogle ? googleDriveErrorMessage(error) : errorMessage(error),
+            );
         } finally {
             setBusy(false);
         }
@@ -113,13 +141,19 @@ export default function ActionDialog({
                 <p>{dialog.item.name}</p>
                 <p>
                     {dialog.type === "prepare"
-                        ? t("Cache the whole file on the server for faster later streaming and downloads. This uses the shared cache budget and runs behind active streams and downloads. Cached bytes may be removed when space is needed.")
-                        : t("Anyone with this link can download the file without logging in. An active link is reused, or a new one-day link is created. Revoke it in Shared Links.")}
+                        ? t(
+                              "Cache the whole file on the server for faster later streaming and downloads. This uses the shared cache budget and runs behind active streams and downloads. Cached bytes may be removed when space is needed.",
+                          )
+                        : t(
+                              "Anyone with this link can download the file without logging in. An active link is reused, or a new one-day link is created. Revoke it in Shared Links.",
+                          )}
                 </p>
                 {dialog.type === "prepare" && (
                     <>
                         <p>
-                            {t("Opening or streaming fetches requested chunks with adaptive, bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks. Downloads fetch their requested ranges. Use this action to preload the entire file in advance. Your device still needs an internet connection to access the server copy.")}
+                            {t(
+                                "Opening or streaming fetches requested chunks with adaptive, bounded read-ahead. Automatic preloading can warm additional upcoming playback chunks. Downloads fetch their requested ranges. Use this action to preload the entire file in advance. Your device still needs an internet connection to access the server copy.",
+                            )}
                         </p>
                         <p>
                             {t("View progress and manage cached files in")}{" "}
@@ -167,19 +201,29 @@ export default function ActionDialog({
                                     );
                                     onNotice(
                                         job.state === "ready"
-                                            ? t("File is already fully cached on the server. View it in Preloads.")
+                                            ? t(
+                                                  "File is already fully cached on the server. View it in Preloads.",
+                                              )
                                             : job.state === "preparing"
-                                              ? t("File is preloading on the server. View progress in Preloads.")
-                                              : t("Preload queued. View progress in Preloads."),
+                                              ? t(
+                                                    "File is preloading on the server. View progress in Preloads.",
+                                                )
+                                              : t(
+                                                    "Preload queued. View progress in Preloads.",
+                                                ),
                                     );
                                     onClose();
                                 } else {
-                                    const result = await request<{
-                                        url: string;
-                                        expires_at: string | null;
-                                    }>("/api/v1/download-links", {
-                                        path: itemPath(dialog.item),
-                                    });
+                                    const result = isGoogle
+                                        ? await googleDriveApi.downloadLink(
+                                              dialog.item.id,
+                                          )
+                                        : await request<{
+                                              url: string;
+                                              expires_at: string | null;
+                                          }>("/api/v1/download-links", {
+                                              path: itemPath(dialog.item),
+                                          });
                                     setLink(result.url);
                                     setExpiry(result.expires_at);
                                     onChanged();
@@ -199,12 +243,27 @@ export default function ActionDialog({
                 </div>
             </Modal>
         );
-    if (dialog.type === "move")
+    if (dialog.type === "move" || dialog.type === "copy")
         return (
             <MoveDialog
                 items={dialog.items}
+                copy={dialog.type === "copy"}
+                source={isGoogle ? "google_drive" : "tgdrive"}
                 onClose={onClose}
                 onChanged={onChanged}
+                onNotice={onNotice}
+            />
+        );
+    if (dialog.type === "import")
+        return (
+            <ImportDialog
+                items={dialog.items}
+                destination={importDestination}
+                destinationName={importDestinationName}
+                onClose={onClose}
+                onChanged={onChanged}
+                onNotice={onNotice}
+                onOpenTransfers={onOpenTransfers}
             />
         );
     if (dialog.type === "preview")
@@ -213,7 +272,9 @@ export default function ActionDialog({
         return (
             <Modal title={t("Restore to a Shared Folder?")} onClose={close}>
                 <p>
-                    {t("The destination has an active public folder link. Restoring these items will make them accessible to anyone with that link. Previously revoked item links stay revoked.")}
+                    {t(
+                        "The destination has an active public folder link. Restoring these items will make them accessible to anyone with that link. Previously revoked item links stay revoked.",
+                    )}
                 </p>
                 <ErrorNotice message={error} />
                 <div className="dialog-actions">
@@ -234,8 +295,8 @@ export default function ActionDialog({
                             })
                         }
                     >
-                        {busy ? <Spinner /> : null} Restore and Allow Public
-                        {t("Access")}
+                        {busy ? <Spinner /> : null}{" "}
+                        {t("Restore and Allow Public Access")}
                     </button>
                 </div>
             </Modal>
@@ -248,10 +309,22 @@ export default function ActionDialog({
                     {dialog.items.length === 1
                         ? "“" + dialog.items[0].name + "”"
                         : dialog.items.length + t(" selected items")}{" "}
-                    {t("and all files inside from TGDrive’s database. The original files will remain in Telegram.")}
+                    {isGoogle
+                        ? t(
+                              "and all files inside from Google Drive permanently. This cannot be undone.",
+                          )
+                        : t(
+                              "and all files inside from TGDrive’s database. The original files will remain in Telegram.",
+                          )}
                 </p>
                 <p className="muted">
-                    {t("Items disappear from Trash once deletion starts and are removed in the background. You cannot restore them after deletion. Failed items reappear in Trash so you can retry.")}
+                    {isGoogle
+                        ? t(
+                              "Shared links to these items stop working. You cannot restore them after deletion.",
+                          )
+                        : t(
+                              "Items disappear from Trash once deletion starts and are removed in the background. You cannot restore them after deletion. Failed items reappear in Trash so you can retry.",
+                          )}
                 </p>
                 <ErrorNotice message={error} />
                 <div className="dialog-actions">
@@ -285,18 +358,28 @@ export default function ActionDialog({
         );
     if (dialog.type === "share")
         return (
-            <Modal title={t("Share “") + dialog.item.name + "”"} onClose={close}>
+            <Modal
+                title={t("Share “") + dialog.item.name + "”"}
+                onClose={close}
+            >
                 <p>
-                    {t("Anyone with the link can {capability}. They cannot edit your drive.", {
-                        capability:
-                            dialog.item.type === "folder"
-                                ? t("view and download this folder’s current and future contents")
-                                : t("download this file"),
-                    })}
+                    {t(
+                        "Anyone with the link can {capability}. They cannot edit your drive.",
+                        {
+                            capability:
+                                dialog.item.type === "folder"
+                                    ? t(
+                                          "view and download this folder’s current and future contents",
+                                      )
+                                    : t("download this file"),
+                        },
+                    )}
                 </p>
                 {!link && (
                     <p className="muted">
-                        {t("Each link has its own expiry. Existing links keep working.")}
+                        {t(
+                            "Each link has its own expiry. Existing links keep working.",
+                        )}
                     </p>
                 )}
                 {!link ? (
@@ -304,21 +387,34 @@ export default function ActionDialog({
                         onSubmit={(event) => {
                             event.preventDefault();
                             void run(async () => {
-                                const result = await api.share(
-                                    itemPath(dialog.item),
+                                const expiryDays =
                                     expires === "never" || expires === "custom"
                                         ? null
-                                        : Number(expires),
-                                    shareLabel,
+                                        : Number(expires);
+                                const expiryAt =
                                     expires === "custom"
                                         ? new Date(customExpiry).toISOString()
-                                        : undefined,
-                                );
+                                        : undefined;
+                                const result = isGoogle
+                                    ? await googleDriveApi.share(
+                                          dialog.item.id,
+                                          expiryDays,
+                                          shareLabel,
+                                          expiryAt,
+                                      )
+                                    : await api.share(
+                                          itemPath(dialog.item),
+                                          expiryDays,
+                                          shareLabel,
+                                          expiryAt,
+                                      );
                                 const params = new URLSearchParams({
                                     path:
                                         dialog.item.type === "folder"
                                             ? "/share_" + dialog.item.id
-                                            : itemPath(dialog.item),
+                                            : isGoogle
+                                              ? "/" + dialog.item.id
+                                              : itemPath(dialog.item),
                                     auth: result.auth,
                                 });
                                 setLink(
@@ -334,13 +430,15 @@ export default function ActionDialog({
                         }}
                     >
                         <label htmlFor="share-label">
-                            Link label (optional)
+                            {t("Link label (optional)")}
                         </label>
                         <input
                             id="share-label"
                             maxLength={80}
                             value={shareLabel}
-                            placeholder={t("For example, Alex or project review")}
+                            placeholder={t(
+                                "For example, Alex or project review",
+                            )}
                             onChange={(event) =>
                                 setShareLabel(event.target.value)
                             }
@@ -392,7 +490,8 @@ export default function ActionDialog({
                                 {t("Cancel")}
                             </button>
                             <button className="primary-button" disabled={busy}>
-                                {busy ? <Spinner /> : <Link size={16} />} {t("Create Share Link")}
+                                {busy ? <Spinner /> : <Link size={16} />}{" "}
+                                {t("Create Share Link")}
                             </button>
                         </div>
                     </form>
@@ -413,7 +512,9 @@ export default function ActionDialog({
                             onFocus={(event) => event.target.select()}
                         />
                         <p className="muted">
-                            {t("Use the embed link as an iframe source on your website. It has the same access and expiry as this share link.")}
+                            {t(
+                                "Use the embed link as an iframe source on your website. It has the same access and expiry as this share link.",
+                            )}
                         </p>
                         <p className="muted">
                             {expiry
@@ -435,7 +536,9 @@ export default function ActionDialog({
                                     void run(async () => {
                                         if (!navigator.clipboard)
                                             throw new Error(
-                                                t("Clipboard access is unavailable. Select and copy the embed link above."),
+                                                t(
+                                                    "Clipboard access is unavailable. Select and copy the embed link above.",
+                                                ),
                                             );
                                         await navigator.clipboard.writeText(
                                             embedUrl(link),
@@ -444,7 +547,8 @@ export default function ActionDialog({
                                     })
                                 }
                             >
-                                <Code size={16} aria-hidden="true" /> {t("Copy Embed Link")}
+                                <Code size={16} aria-hidden="true" />{" "}
+                                {t("Copy Embed Link")}
                             </button>
                             <button
                                 className="primary-button"
@@ -452,7 +556,9 @@ export default function ActionDialog({
                                     void run(async () => {
                                         if (!navigator.clipboard)
                                             throw new Error(
-                                                t("Clipboard access is unavailable. Select and copy the link above."),
+                                                t(
+                                                    "Clipboard access is unavailable. Select and copy the link above.",
+                                                ),
                                             );
                                         await navigator.clipboard.writeText(
                                             link,
@@ -489,20 +595,33 @@ export default function ActionDialog({
                     event.preventDefault();
                     void run(async () => {
                         if (isFolder) {
-                            await api.folder(destination, name);
+                            if (isGoogle)
+                                await googleDriveApi.createFolder(
+                                    googleFolderId,
+                                    name,
+                                );
+                            else await api.folder(destination, name);
                             onNotice(t("Folder created."));
                             onChanged();
                         } else if (isRename) {
-                            await api.rename(
-                                itemPath(dialog.item),
-                                name + extension,
-                            );
+                            if (isGoogle)
+                                await googleDriveApi.rename(
+                                    dialog.item.id,
+                                    name,
+                                );
+                            else
+                                await api.rename(
+                                    itemPath(dialog.item),
+                                    name + extension,
+                                );
                             onNotice(t("Name updated."));
                             onChanged();
                         } else if (isTorrent) {
                             transfers.startTorrent(url, destination, requestId);
                             onNotice(
-                                t("Starting torrent import. Follow progress in Transfers."),
+                                t(
+                                    "Starting torrent import. Follow progress in Transfers.",
+                                ),
                             );
                             onClose();
                         } else {
@@ -513,7 +632,9 @@ export default function ActionDialog({
                                 requestId,
                             );
                             onNotice(
-                                t("Starting URL import. Follow progress in Transfers."),
+                                t(
+                                    "Starting URL import. Follow progress in Transfers.",
+                                ),
                             );
                             onClose();
                         }
@@ -549,9 +670,12 @@ export default function ActionDialog({
                         </div>
                         {extension && (
                             <p id="item-name-hint" className="muted">
-                                {t("The {extension} extension will stay the same.", {
-                                extension,
-                            })}
+                                {t(
+                                    "The {extension} extension will stay the same.",
+                                    {
+                                        extension,
+                                    },
+                                )}
                             </p>
                         )}
                     </>
@@ -559,8 +683,12 @@ export default function ActionDialog({
                     <>
                         <p className="muted">
                             {isTorrent
-                                ? t("Paste a magnet link or a public .torrent URL. Every file is imported, with folders kept intact.")
-                                : t("Import a direct HTTP or HTTPS file link. The server downloads it and uploads the original bytes to Telegram.")}
+                                ? t(
+                                      "Paste a magnet link or a public .torrent URL. Every file is imported, with folders kept intact.",
+                                  )
+                                : t(
+                                      "Import a direct HTTP or HTTPS file link. The server downloads it and uploads the original bytes to Telegram.",
+                                  )}
                         </p>
                         <label htmlFor="remote-url">
                             {isTorrent
@@ -591,7 +719,9 @@ export default function ActionDialog({
                         />
                         {isTorrent ? (
                             <p id="torrent-import-hint" className="muted">
-                                {t("Saves to the current folder. You can close this tab after the import starts; TGDrive must stay running.")}
+                                {t(
+                                    "Saves to the current folder. You can close this tab after the import starts; TGDrive must stay running.",
+                                )}
                             </p>
                         ) : (
                             <label className="check-field">
@@ -605,7 +735,9 @@ export default function ActionDialog({
                                 <span>
                                     {t("Compatibility Mode")}
                                     <small>
-                                        {t("Use one connection. Unsupported sources fall back automatically.")}
+                                        {t(
+                                            "Use one connection. Unsupported sources fall back automatically.",
+                                        )}
                                     </small>
                                 </span>
                             </label>
@@ -635,125 +767,40 @@ export default function ActionDialog({
         </Modal>
     );
 }
-function MoveDialog({
-    items,
-    onClose,
-    onChanged,
+function FolderPicker({
+    source,
+    path,
+    trail,
+    folders,
+    loading,
+    onNavigate,
 }: {
-    items: DriveItem[];
-    onClose: () => void;
-    onChanged: () => void;
+    source: "tgdrive" | "google_drive";
+    path: string;
+    trail: { path: string; name: string }[];
+    folders: DriveItem[];
+    loading: boolean;
+    onNavigate: (path: string, trail: { path: string; name: string }[]) => void;
 }) {
     useLanguage();
-    const [path, setPath] = useState("/");
-    const [folders, setFolders] = useState<DriveItem[]>([]);
-    const [trail, setTrail] = useState([{ path: "/", name: "My Files" }]);
-    const [loading, setLoading] = useState(true);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [conflict, setConflict] = useState("keep_both");
-    const [exposure, setExposure] = useState(false);
-    const [allow, setAllow] = useState(false);
-    useEffect(() => {
-        let ignore = false;
-        setLoading(true);
-        setFolders([]);
-        setError("");
-        setExposure(false);
-        setAllow(false);
-        void api
-            .directory(path)
-            .then((result) => {
-                if (!ignore) {
-                    setError("");
-                    setFolders(
-                        Object.values(result.data.contents).filter(
-                            (item) =>
-                                item.type === "folder" &&
-                                !items.some(
-                                    (selected) =>
-                                        itemPath(item) === itemPath(selected) ||
-                                        itemPath(item).startsWith(
-                                            itemPath(selected) + "/",
-                                        ),
-                                ),
-                        ),
-                    );
-                }
-            })
-            .catch((error) => {
-                if (!ignore) setError(errorMessage(error));
-            })
-            .finally(() => {
-                if (!ignore) setLoading(false);
-            });
-        return () => {
-            ignore = true;
-        };
-    }, [path, items]);
-    const move = async () => {
-        setBusy(true);
-        setError("");
-        try {
-            const result = await api.move(
-                items.map(itemPath),
-                path,
-                conflict,
-                allow,
-            );
-            const failed = result.results?.filter(
-                (result) => result.error || result.status === "error",
-            );
-            if (failed?.length)
-                throw new Error(
-                    failed.length +
-                        t(" item(s) could not be moved. ") +
-                        (failed[0].error || t("Refresh and try again.")),
-                );
-            onChanged();
-        } catch (error) {
-            if (
-                error instanceof ApiError &&
-                error.code.includes("PUBLIC_EXPOSURE")
-            ) {
-                setExposure(true);
-                setError(
-                    t("This move would make some files accessible through a public folder link. Confirm below to continue."),
-                );
-            } else setError(errorMessage(error));
-        } finally {
-            setBusy(false);
-        }
-    };
     return (
-        <Modal
-            title={
-                t("Move ") +
-                (items.length === 1
-                    ? "“" + items[0].name + "”"
-                    : items.length + t(" items"))
-            }
-            onClose={() => {
-                if (!busy) onClose();
-            }}
-        >
-            <p className="muted">
-                {t("Choose a different destination folder. Existing files are never overwritten.")}
-            </p>
+        <>
             <nav
                 className="move-breadcrumbs"
                 aria-label={t("Destination breadcrumb")}
             >
                 {trail.map((crumb, index) => (
                     <button
-                        key={crumb.path}
+                        key={crumb.path + "-" + index}
                         className="text-button"
-                        onClick={() => {
-                            setPath(crumb.path);
-                            setTrail(trail.slice(0, index + 1));
-                        }}
+                        onClick={() =>
+                            onNavigate(crumb.path, trail.slice(0, index + 1))
+                        }
                     >
-                        {index > 0 && <ChevronRight size={13} />} {t(crumb.name)}
+                        {index > 0 && <ChevronRight size={13} />}{" "}
+                        {crumb.name === "Google Drive"
+                            ? crumb.name
+                            : t(crumb.name)}
                     </button>
                 ))}
             </nav>
@@ -767,9 +814,11 @@ function MoveDialog({
                         <button
                             key={folder.id}
                             onClick={() => {
-                                const next = itemPath(folder);
-                                setPath(next);
-                                setTrail([
+                                const next =
+                                    source === "google_drive"
+                                        ? folder.id
+                                        : itemPath(folder);
+                                onNavigate(next, [
                                     ...trail,
                                     { path: next, name: folder.name },
                                 ]);
@@ -781,34 +830,261 @@ function MoveDialog({
                         </button>
                     ))
                 ) : (
-                    <p className="muted">{t("No folders inside this destination.")}</p>
+                    <p className="muted">
+                        {t("No folders inside this destination.")}
+                    </p>
                 )}
             </div>
-            <fieldset className="dialog-choice-options">
-                <legend>{t("Name Conflicts")}</legend>
-                <div>
-                    <button
-                        type="button"
-                        aria-pressed={conflict === "keep_both"}
-                        onClick={() => setConflict("keep_both")}
-                    >
-                        {t("Keep Both")}
-                    </button>
-                    <button
-                        type="button"
-                        aria-pressed={conflict === "skip"}
-                        onClick={() => setConflict("skip")}
-                    >
-                        {t("Skip Existing")}
-                    </button>
-                </div>
-                <p className="muted">
-                    {conflict === "keep_both"
-                        ? t("Add a number to the moved item if its name is already used.")
-                        : t("Leave items with matching names in their original location.")}
-                </p>
-            </fieldset>
-            <ErrorNotice message={error} />
+        </>
+    );
+}
+
+function useFolderPicker(
+    source: "tgdrive" | "google_drive",
+    initialPath: string,
+    initialTrail: { path: string; name: string }[],
+    excludeIds: Set<string>,
+) {
+    const [path, setPath] = useState(initialPath);
+    const [trail, setTrail] = useState(initialTrail);
+    const [folders, setFolders] = useState<DriveItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        let ignore = false;
+        setLoading(true);
+        setFolders([]);
+        setError("");
+        const load =
+            source === "google_drive"
+                ? googleDriveApi
+                      .files(path, { allItems: true })
+                      .then((result) =>
+                          result.items
+                              .filter(
+                                  (item) =>
+                                      item.is_folder &&
+                                      !excludeIds.has(item.id),
+                              )
+                              .map((item) =>
+                                  googleDriveItem(
+                                      item,
+                                      path === "root" ? "/" : "/" + path,
+                                  ),
+                              ),
+                      )
+                : api
+                      .directory(path)
+                      .then((result) =>
+                          Object.values(result.data.contents).filter(
+                              (item) =>
+                                  item.type === "folder" &&
+                                  !excludeIds.has(item.id),
+                          ),
+                      );
+        void load
+            .then((result) => {
+                if (!ignore) setFolders(result);
+            })
+            .catch((cause) => {
+                if (!ignore)
+                    setError(
+                        source === "google_drive"
+                            ? googleDriveErrorMessage(cause)
+                            : errorMessage(cause),
+                    );
+            })
+            .finally(() => {
+                if (!ignore) setLoading(false);
+            });
+        return () => {
+            ignore = true;
+        };
+        // excludeIds is derived from the dialog items and stable per mount.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [path, source]);
+    return {
+        path,
+        trail,
+        folders,
+        loading,
+        error,
+        setError,
+        navigate: (
+            next: string,
+            nextTrail: { path: string; name: string }[],
+        ) => {
+            setPath(next);
+            setTrail(nextTrail);
+        },
+    };
+}
+
+function MoveDialog({
+    items,
+    copy = false,
+    source = "tgdrive",
+    onClose,
+    onChanged,
+    onNotice,
+}: {
+    items: DriveItem[];
+    copy?: boolean;
+    source?: "tgdrive" | "google_drive";
+    onClose: () => void;
+    onChanged: () => void;
+    onNotice?: (message: string, error?: boolean) => void;
+}) {
+    useLanguage();
+    const isGoogle = source === "google_drive";
+    const picker = useFolderPicker(
+        source,
+        isGoogle ? "root" : "/",
+        [
+            {
+                path: isGoogle ? "root" : "/",
+                name: isGoogle ? "Google Drive" : "My Files",
+            },
+        ],
+        new Set(items.map((item) => item.id)),
+    );
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [conflict, setConflict] = useState("keep_both");
+    const [exposure, setExposure] = useState(false);
+    const [allow, setAllow] = useState(false);
+    useEffect(() => {
+        setExposure(false);
+        setAllow(false);
+        setError("");
+    }, [picker.path]);
+    const move = async () => {
+        setBusy(true);
+        setError("");
+        try {
+            if (isGoogle) {
+                if (copy)
+                    await googleDriveApi.copy(
+                        items.map((item) => item.id),
+                        picker.path,
+                        allow,
+                    );
+                else
+                    await googleDriveApi.move(
+                        items.map((item) => item.id),
+                        picker.path,
+                        conflict,
+                        allow,
+                    );
+            } else {
+                const result = await api.move(
+                    items.map(itemPath),
+                    picker.path,
+                    conflict,
+                    allow,
+                );
+                const failed = result.results?.filter(
+                    (result) => result.error || result.status === "error",
+                );
+                if (failed?.length)
+                    throw new Error(
+                        failed.length +
+                            t(" item(s) could not be moved. ") +
+                            (failed[0].error || t("Refresh and try again.")),
+                    );
+            }
+            onNotice?.(copy ? t("Copied.") : t("Moved."));
+            onChanged();
+        } catch (cause) {
+            if (
+                cause instanceof ApiError &&
+                cause.code.includes("PUBLIC_EXPOSURE")
+            ) {
+                setExposure(true);
+                setError(
+                    t(
+                        "This move would make some files accessible through a public folder link. Confirm below to continue.",
+                    ),
+                );
+            } else
+                setError(
+                    isGoogle
+                        ? googleDriveErrorMessage(cause)
+                        : errorMessage(cause),
+                );
+        } finally {
+            setBusy(false);
+        }
+    };
+    const sameDestination =
+        !copy &&
+        items.every((item) =>
+            isGoogle
+                ? (item.google?.parents || []).includes(picker.path) ||
+                  (picker.path === "root" &&
+                      !(item.google?.parents || []).length)
+                : (item.path || "/") === picker.path,
+        );
+    return (
+        <Modal
+            title={
+                (copy ? t("Copy ") : t("Move ")) +
+                (items.length === 1
+                    ? "“" + items[0].name + "”"
+                    : items.length + t(" items"))
+            }
+            onClose={() => {
+                if (!busy) onClose();
+            }}
+        >
+            <p className="muted">
+                {copy
+                    ? t(
+                          "Choose a destination folder. Existing files are never overwritten.",
+                      )
+                    : t(
+                          "Choose a different destination folder. Existing files are never overwritten.",
+                      )}
+            </p>
+            <FolderPicker
+                source={source}
+                path={picker.path}
+                trail={picker.trail}
+                folders={picker.folders}
+                loading={picker.loading}
+                onNavigate={picker.navigate}
+            />
+            {!copy && (
+                <fieldset className="dialog-choice-options">
+                    <legend>{t("Name Conflicts")}</legend>
+                    <div>
+                        <button
+                            type="button"
+                            aria-pressed={conflict === "keep_both"}
+                            onClick={() => setConflict("keep_both")}
+                        >
+                            {t("Keep Both")}
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={conflict === "skip"}
+                            onClick={() => setConflict("skip")}
+                        >
+                            {t("Skip Existing")}
+                        </button>
+                    </div>
+                    <p className="muted">
+                        {conflict === "keep_both"
+                            ? t(
+                                  "Add a number to the moved item if its name is already used.",
+                              )
+                            : t(
+                                  "Leave items with matching names in their original location.",
+                              )}
+                    </p>
+                </fieldset>
+            )}
+            <ErrorNotice message={error || picker.error} />
             {exposure && (
                 <label className="check-field">
                     <input
@@ -817,7 +1093,9 @@ function MoveDialog({
                         onChange={(event) => setAllow(event.target.checked)}
                     />
                     <span>
-                        {t("I understand that files moved here may become public.")}
+                        {t(
+                            "I understand that files moved here may become public.",
+                        )}
                     </span>
                 </label>
             )}
@@ -833,14 +1111,141 @@ function MoveDialog({
                     className="primary-button"
                     disabled={
                         busy ||
-                        loading ||
-                        items.every((item) => (item.path || "/") === path) ||
+                        picker.loading ||
+                        sameDestination ||
                         (exposure && !allow)
                     }
                     onClick={() => void move()}
                 >
-                    {busy ? <Spinner /> : <Move size={16} />} {t("Move Here")}
+                    {busy ? (
+                        <Spinner />
+                    ) : copy ? (
+                        <Copy size={16} />
+                    ) : (
+                        <Move size={16} />
+                    )}{" "}
+                    {copy ? t("Copy Here") : t("Move Here")}
                 </button>
+            </div>
+        </Modal>
+    );
+}
+
+function ImportDialog({
+    items,
+    destination,
+    destinationName,
+    onClose,
+    onChanged,
+    onNotice,
+    onOpenTransfers,
+}: {
+    items: DriveItem[];
+    destination: string;
+    destinationName: string;
+    onClose: () => void;
+    onChanged: () => void;
+    onNotice: (message: string, error?: boolean) => void;
+    onOpenTransfers?: () => void;
+}) {
+    useLanguage();
+    const picker = useFolderPicker(
+        "tgdrive",
+        destination || "/",
+        destination && destination !== "/"
+            ? [
+                  { path: "/", name: "My Files" },
+                  { path: destination, name: destinationName || "Folder" },
+              ]
+            : [{ path: "/", name: "My Files" }],
+        new Set(),
+    );
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [started, setStarted] = useState(false);
+    const start = async () => {
+        setBusy(true);
+        setError("");
+        try {
+            for (const item of items)
+                await googleDriveApi.importItem(item.id, picker.path);
+            setStarted(true);
+            onNotice(t("Google Drive import started. Track it in Transfers."));
+            onChanged();
+        } catch (cause) {
+            setError(googleDriveErrorMessage(cause));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Modal
+            title={
+                t("Import to TGDrive") +
+                (items.length === 1
+                    ? " “" + items[0].name + "”"
+                    : " " + items.length + t(" items"))
+            }
+            onClose={() => {
+                if (!busy) onClose();
+            }}
+        >
+            <p className="muted">
+                {t(
+                    "Browsing is live and does not copy files. Import copies the selected file or folder into TGDrive.",
+                )}
+            </p>
+            <p className="muted">
+                {t("Imports go to {destination}.", {
+                    destination:
+                        picker.trail[picker.trail.length - 1]?.name ===
+                        "My Files"
+                            ? t("My Files")
+                            : picker.trail[picker.trail.length - 1]?.name ||
+                              t("My Files"),
+                })}
+            </p>
+            <FolderPicker
+                source="tgdrive"
+                path={picker.path}
+                trail={picker.trail}
+                folders={picker.folders}
+                loading={picker.loading}
+                onNavigate={picker.navigate}
+            />
+            {started && (
+                <p className="management-notice" role="status">
+                    {t("Google Drive import started. Track it in Transfers.")}{" "}
+                    {onOpenTransfers && (
+                        <button
+                            type="button"
+                            className="inline-link"
+                            onClick={onOpenTransfers}
+                        >
+                            {t("Transfers")}
+                        </button>
+                    )}
+                </p>
+            )}
+            <ErrorNotice message={error || picker.error} />
+            <div className="dialog-actions">
+                <button
+                    className="secondary-button"
+                    onClick={onClose}
+                    disabled={busy}
+                >
+                    {started ? t("Done") : t("Cancel")}
+                </button>
+                {!started && (
+                    <button
+                        className="primary-button"
+                        disabled={busy || picker.loading}
+                        onClick={() => void start()}
+                    >
+                        {busy ? <Spinner /> : <Download size={16} />}{" "}
+                        {t("Import to TGDrive")}
+                    </button>
+                )}
             </div>
         </Modal>
     );

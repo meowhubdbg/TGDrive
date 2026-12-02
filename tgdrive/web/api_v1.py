@@ -32,7 +32,7 @@ from tgdrive.storage.store import (
 from tgdrive.telegram.client_pool import current_upload_limit
 from tgdrive.transfers.transfer_locations import enrich_locations, locate_transfer
 from tgdrive.transfers.uploads import CHUNK_SIZE, ResumableUploads, UploadError
-from tgdrive.web.demo_access import session_access
+from tgdrive.web.demo_access import is_demo_restricted, session_access
 from tgdrive.web.schemas import (
     FolderTreeRequest,
     FolderUploadMetadata,
@@ -604,6 +604,40 @@ def register_routes(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    def google_service(request: Request):
+        service = getattr(get_runtime(request), "google_drive", None)
+        if service is None:
+            service = getattr(request.app.state, "google_drive", None)
+        return service
+
+    def require_google_share_write(request: Request) -> None:
+        if is_demo_restricted(request):
+            from tgdrive.settings.managed_settings import SettingsProblem
+
+            raise SettingsProblem(
+                "Configuration and management are read-only in the public demo.",
+                code="DEMO_MODE_READ_ONLY",
+                status=403,
+            )
+
+    async def google_share_rows(request: Request, *, include_expired: bool = True):
+        service = google_service(request)
+        if service is None:
+            return []
+        from tgdrive.google_drive.service import GoogleDriveError
+
+        try:
+            return await service.list_shares(
+                token_factory=token_factory(settings),
+                include_expired=include_expired,
+            )
+        except GoogleDriveError as exc:
+            if exc.code == "GOOGLE_DRIVE_UNAVAILABLE":
+                # A regular-only install without MongoDB still lists its
+                # TGDrive links; Google shares cannot exist without it.
+                return []
+            raise HTTPException(exc.status, exc.detail) from exc
+
     @app.get("/api/v1/shares", dependencies=admin)
     async def shares(request: Request) -> Response:
         records = await asyncio.to_thread(
@@ -611,6 +645,10 @@ def register_routes(
             include_expired=True,
             token_factory=token_factory(settings),
         )
+        for record in records:
+            record.setdefault("source", "tgdrive")
+        if not is_demo_restricted(request):
+            records.extend(await google_share_rows(request))
         return JSONResponse({"shares": records}, headers={"Cache-Control": "no-store"})
 
     def selected_share(store, payload):
@@ -634,6 +672,54 @@ def register_routes(
 
     @app.post("/api/v1/shares/link", dependencies=admin)
     async def copy_share(payload: RevokeShare, request: Request) -> Response:
+        service = google_service(request)
+        if service is not None and (
+            (payload.share_id or "").startswith("google_") or payload.path
+        ):
+            from tgdrive.google_drive.service import GoogleDriveError
+
+            try:
+                google_row = await service.selected_share(
+                    share_id=payload.share_id,
+                    path=payload.path if not payload.share_id else None,
+                    token_factory=token_factory(settings),
+                )
+            except GoogleDriveError as exc:
+                raise HTTPException(exc.status, exc.detail) from exc
+            if google_row is not None:
+                require_google_share_write(request)
+                if payload.path and not payload.share_id:
+                    # A path-only lookup is ambiguous when a TGDrive node
+                    # shares the same identifier; require the link ID then.
+                    ambiguous = True
+                    try:
+                        selected_share(get_store(request), payload)
+                    except Exception:
+                        ambiguous = False
+                    if ambiguous:
+                        raise HTTPException(
+                            409, "Choose the individual link in Shared Links."
+                        )
+                if not google_row["copyable"]:
+                    raise HTTPException(
+                        409,
+                        "The original link URL is unavailable. Existing copies "
+                        "still work until this link expires or is revoked.",
+                    )
+                return JSONResponse(
+                    {
+                        "auth": token_factory(settings)(google_row["id"]),
+                        "id": google_row["id"],
+                        "path": google_row["path"],
+                        "type": google_row["type"],
+                        "node_id": google_row["node_id"],
+                        "source": "google_drive",
+                    },
+                    headers={"Cache-Control": "no-store"},
+                )
+            if (payload.share_id or "").startswith("google_"):
+                raise HTTPException(410, "This link has expired or been revoked.")
+
         def lookup():
             row = selected_share(get_store(request), payload)
             if not row["copyable"]:
@@ -705,6 +791,20 @@ def register_routes(
             changes["expires_at"] = (
                 payload.expires_at.isoformat() if payload.expires_at else None
             )
+        if payload.share_id.startswith("google_"):
+            require_google_share_write(request)
+            service = google_service(request)
+            if service is None:
+                raise HTTPException(404, "Link not found")
+            from tgdrive.google_drive.service import GoogleDriveError
+
+            try:
+                updated = await service.update_share(payload.share_id, changes)
+            except GoogleDriveError as exc:
+                raise HTTPException(exc.status, exc.detail) from exc
+            if not updated:
+                raise HTTPException(404, "Link not found")
+            return {"status": "ok"}
         await asyncio.to_thread(
             get_store(request).update_share, payload.share_id, **changes
         )
@@ -712,6 +812,44 @@ def register_routes(
 
     @app.post("/api/v1/download-links", dependencies=admin)
     async def download_link(payload: RevokeShare, request: Request) -> Response:
+        service = google_service(request)
+        if service is not None and payload.path:
+            google_id = payload.path.rstrip("/").rsplit("/", 1)[-1]
+            rows = [
+                row
+                for row in await google_share_rows(request, include_expired=False)
+                if row["google_id"] == google_id
+            ]
+            regular_exists = True
+            try:
+                get_store(request).resolve_id(google_id)
+            except Exception:
+                regular_exists = False
+            if rows and regular_exists:
+                raise HTTPException(409, "Choose the individual link in Shared Links.")
+            if not rows and not regular_exists:
+                from tgdrive.google_drive.service import GoogleDriveError
+
+                try:
+                    item = await service.metadata(google_id)
+                except GoogleDriveError:
+                    item = None
+                if item is not None and not item.get("is_folder"):
+                    rows = [item]
+            if rows:
+                require_google_share_write(request)
+                from tgdrive.google_drive.service import GoogleDriveError
+
+                try:
+                    result = await service.download_link(
+                        google_id,
+                        token_factory=token_factory(settings),
+                        base_url=str(request.base_url),
+                    )
+                except GoogleDriveError as exc:
+                    raise HTTPException(exc.status, exc.detail) from exc
+                return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
         def create_or_reuse():
             store = get_store(request)
             with store.metadata_batch():
@@ -762,6 +900,42 @@ def register_routes(
 
     @app.delete("/api/v1/shares", dependencies=admin)
     async def revoke_share(payload: RevokeShare, request: Request) -> dict[str, Any]:
+        service = google_service(request)
+        if service is not None and (
+            (payload.share_id or "").startswith("google_") or payload.path
+        ):
+            google_id = (
+                payload.path.rstrip("/").rsplit("/", 1)[-1]
+                if payload.path and not payload.share_id
+                else None
+            )
+            google_exists = bool(payload.share_id) or any(
+                row["google_id"] == google_id
+                for row in await google_share_rows(request)
+            )
+            if google_exists and google_id:
+                ambiguous = True
+                try:
+                    get_store(request).resolve_id(google_id)
+                except Exception:
+                    ambiguous = False
+                if ambiguous:
+                    raise HTTPException(
+                        409, "Choose the individual link in Shared Links."
+                    )
+            if google_exists:
+                require_google_share_write(request)
+                from tgdrive.google_drive.service import GoogleDriveError
+
+                try:
+                    await service.revoke_share(
+                        share_id=payload.share_id,
+                        path=payload.path if not payload.share_id else None,
+                    )
+                except GoogleDriveError as exc:
+                    raise HTTPException(exc.status, exc.detail) from exc
+                return {"status": "ok"}
+
         def revoke():
             store = get_store(request)
             if payload.share_id:

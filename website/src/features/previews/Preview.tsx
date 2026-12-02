@@ -15,7 +15,12 @@ import {
     RefreshCw,
     X,
 } from "lucide-react";
-import { request, errorMessage, sessionExpiryHandler } from "../../shared/api";
+import {
+    ApiError,
+    request,
+    errorMessage,
+    sessionExpiryHandler,
+} from "../../shared/api";
 import {
     itemPath,
     fileUrl,
@@ -27,6 +32,15 @@ import {
 } from "../../shared/types";
 import { FileIcon, Spinner } from "../../shared/components";
 import { t, useLanguage } from "../../shared/i18n";
+import {
+    googleDriveBookUrl,
+    googleDriveContentUrl,
+    googleDriveDescriptorUrl,
+    googleDriveDownloadUrl,
+    googleDriveErrorMessage,
+    googleDriveMediaUrl,
+    googleDrivePosterUrl,
+} from "../google-drive/googleDriveApi";
 
 function ViewerUnavailable() {
     useLanguage();
@@ -35,7 +49,9 @@ function ViewerUnavailable() {
             <AlertCircle size={34} />
             <h3>{t("Viewer could not load")}</h3>
             <p>
-                {t("Check your connection and reload the viewer, or download the original.")}
+                {t(
+                    "Check your connection and reload the viewer, or download the original.",
+                )}
             </p>
             <button
                 className="secondary-button"
@@ -115,11 +131,12 @@ export async function loadPreview(
     path: string,
     auth: string,
     signal: AbortSignal,
+    descriptorUrl?: string,
 ): Promise<PreviewDescriptor> {
     const expireSession = sessionExpiryHandler();
     const params = new URLSearchParams({ path });
     if (auth) params.set("auth", auth);
-    const response = await fetch("/api/v1/preview?" + params, {
+    const response = await fetch(descriptorUrl || "/api/v1/preview?" + params, {
         credentials: "same-origin",
         signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         headers: { Accept: "application/json" },
@@ -133,11 +150,13 @@ export async function loadPreview(
     } catch (error) {
         if (error instanceof PreviewLimitError)
             throw new Error(
-                t("This preview is too large to display. Download the original instead."),
+                t(
+                    "This preview is too large to display. Download the original instead.",
+                ),
             );
         throw error;
     }
-    let data: PreviewDescriptor & { detail?: string };
+    let data: PreviewDescriptor & { detail?: string; code?: string };
     try {
         data = JSON.parse(content);
     } catch {
@@ -146,10 +165,12 @@ export async function loadPreview(
         );
     }
     if (!response.ok) {
-        throw new Error(
+        throw new ApiError(
             typeof data?.detail === "string"
                 ? data.detail
                 : t("This preview could not be loaded. Try Again."),
+            response.status,
+            typeof data?.code === "string" ? data.code : "",
         );
     }
     if (
@@ -167,7 +188,9 @@ export async function loadPreview(
             (typeof data.text !== "string" || data.text.length > 262144))
     )
         throw new Error(
-            t("The server returned an invalid preview. Download the original instead."),
+            t(
+                "The server returned an invalid preview. Download the original instead.",
+            ),
         );
     return data;
 }
@@ -177,8 +200,11 @@ function safePdfUrl(value?: string): string | undefined {
         const url = new URL(value, window.location.origin);
         if (
             url.origin === window.location.origin &&
-            url.pathname === "/file" &&
-            url.searchParams.get("preview") === "1"
+            url.searchParams.get("preview") === "1" &&
+            (url.pathname === "/file" ||
+                /^\/api\/v1\/google-drive\/files\/[A-Za-z0-9_-]+\/content$/.test(
+                    url.pathname,
+                ))
         )
             return url.pathname + url.search;
     } catch {
@@ -224,6 +250,12 @@ export default function Preview({
     useLanguage();
     const nativeKind = nativePreviewKind(item.name);
     const path = itemPath(item);
+    // Owner Google items stream from the owner API; shared Google items
+    // carry an auth token and use the regular public /file routes.
+    const googleOwner = item.source === "google_drive" && !auth;
+    const downloadHref = googleOwner
+        ? googleDriveDownloadUrl(item.id)
+        : fileUrl(path, auth, true);
     const viewer = useRef<HTMLDialogElement>(null);
     const fullscreenSurface = useRef<HTMLDivElement>(null);
     const [fullscreen, setFullscreen] = useState(false);
@@ -278,7 +310,9 @@ export default function Preview({
                 await document.exitFullscreen();
             else if (kind === "video" && !target)
                 setFullscreenError(
-                    t("The video player is still loading. Try fullscreen again in a moment."),
+                    t(
+                        "The video player is still loading. Try fullscreen again in a moment.",
+                    ),
                 );
             else if (document.fullscreenEnabled && target?.requestFullscreen) {
                 await target.requestFullscreen();
@@ -289,11 +323,15 @@ export default function Preview({
                 );
         } catch {
             setFullscreenError(
-                "Fullscreen could not open. Try again or use your browser's fullscreen control.",
+                t(
+                    "Fullscreen could not open. Try again or use your browser's fullscreen control.",
+                ),
             );
         }
     }
-    const [fileStatus, setFileStatus] = useState<FileRequestStatus | null>(null);
+    const [fileStatus, setFileStatus] = useState<FileRequestStatus | null>(
+        null,
+    );
     const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(
         null,
     );
@@ -344,7 +382,8 @@ export default function Preview({
         setFileStatus(null);
         // The player's own readiness state is authoritative for video. A server
         // transfer queue can stay busy while cached video is already playing.
-        if (kind === "video" || (!nativeKind && !descriptor)) return;
+        if (googleOwner || kind === "video" || (!nativeKind && !descriptor))
+            return;
         const controller = new AbortController();
         const params = new URLSearchParams({
             path,
@@ -370,7 +409,7 @@ export default function Preview({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [path, auth, kind, nativeKind, descriptor]);
+    }, [path, auth, kind, nativeKind, descriptor, googleOwner]);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(!nativeKind);
     const [attempt, setAttempt] = useState(0);
@@ -388,7 +427,8 @@ export default function Preview({
         setMediaFailure(null);
     }, [path, auth, quality]);
     useEffect(() => {
-        if (!failed || (kind !== "image" && kind !== "audio")) return;
+        if (googleOwner || !failed || (kind !== "image" && kind !== "audio"))
+            return;
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const params = new URLSearchParams({
@@ -425,18 +465,19 @@ export default function Preview({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [failed, path, auth, kind, attempt]);
+    }, [failed, path, auth, kind, attempt, googleOwner]);
     function mediaFailed() {
         setMediaFailure("checking");
         setFailed(true);
     }
     const playback = useRef<{ time: number; playing: boolean } | null>(null);
-    const src =
-        fileUrl(path, auth) +
-        (kind === "video" || kind === "audio" ? "&preview=1" : "") +
-        (quality === "original"
-            ? ""
-            : "&quality=" + encodeURIComponent(quality));
+    const src = googleOwner
+        ? googleDriveContentUrl(item.id)
+        : fileUrl(path, auth) +
+          (kind === "video" || kind === "audio" ? "&preview=1" : "") +
+          (quality === "original"
+              ? ""
+              : "&quality=" + encodeURIComponent(quality));
     useEffect(() => {
         setVariants([]);
         setQuality("original");
@@ -444,13 +485,18 @@ export default function Preview({
         const controller = new AbortController();
         const params = new URLSearchParams({ path });
         if (auth) params.set("auth", auth);
-        void fetch("/api/v1/media?" + params, {
-            credentials: "same-origin",
-            signal: AbortSignal.any([
-                controller.signal,
-                AbortSignal.timeout(15000),
-            ]),
-        })
+        void fetch(
+            googleOwner
+                ? googleDriveMediaUrl(item.id)
+                : "/api/v1/media?" + params,
+            {
+                credentials: "same-origin",
+                signal: AbortSignal.any([
+                    controller.signal,
+                    AbortSignal.timeout(15000),
+                ]),
+            },
+        )
             .then(async (response) => {
                 if (!response.ok) return;
                 const data = await response.json();
@@ -469,7 +515,7 @@ export default function Preview({
                 /* Original playback is independent of optional native variants. */
             });
         return () => controller.abort();
-    }, [path, auth, kind]);
+    }, [path, auth, kind, googleOwner, item.id]);
     useEffect(() => {
         setFailed(false);
         if (nativeKind) {
@@ -480,18 +526,28 @@ export default function Preview({
         setLoading(true);
         setError("");
         setPreview(null);
-        void loadPreview(path, auth, controller.signal)
+        void loadPreview(
+            path,
+            auth,
+            controller.signal,
+            googleOwner ? googleDriveDescriptorUrl(item.id) : undefined,
+        )
             .then((value) => {
                 if (!controller.signal.aborted) setPreview({ path, value });
             })
             .catch((error) => {
-                if (!controller.signal.aborted) setError(errorMessage(error));
+                if (!controller.signal.aborted)
+                    setError(
+                        googleOwner
+                            ? googleDriveErrorMessage(error)
+                            : errorMessage(error),
+                    );
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);
             });
         return () => controller.abort();
-    }, [path, auth, nativeKind, attempt]);
+    }, [path, auth, nativeKind, attempt, googleOwner, item.id]);
     const pdf =
         descriptor?.kind === "pdf" ? safePdfUrl(descriptor.url) : undefined;
     const documentPreview = !!pdf || descriptor?.kind === "book";
@@ -555,10 +611,14 @@ export default function Preview({
                         className="preview-toolbar-toggle"
                         type="button"
                         aria-label={
-                            toolbarCollapsed ? t("Show Toolbar") : t("Hide Toolbar")
+                            toolbarCollapsed
+                                ? t("Show Toolbar")
+                                : t("Hide Toolbar")
                         }
                         title={
-                            toolbarCollapsed ? t("Show Toolbar") : t("Hide Toolbar")
+                            toolbarCollapsed
+                                ? t("Show Toolbar")
+                                : t("Hide Toolbar")
                         }
                         aria-controls="preview-header"
                         aria-expanded={!toolbarCollapsed}
@@ -593,7 +653,11 @@ export default function Preview({
                             aria-label={t("Close Preview")}
                             onClick={onClose}
                         >
-                            {details ? <X size={21} /> : <ArrowLeft size={22} />}
+                            {details ? (
+                                <X size={21} />
+                            ) : (
+                                <ArrowLeft size={22} />
+                            )}
                         </button>
                     )}
                     {!details && (
@@ -636,7 +700,7 @@ export default function Preview({
                             </button>
                             <a
                                 className="preview-download"
-                                href={fileUrl(path, auth, true)}
+                                href={downloadHref}
                                 download={item.name}
                                 aria-label={t("Download Original")}
                                 title={t("Download Original")}
@@ -679,7 +743,9 @@ export default function Preview({
                         ) : (
                             <p id="file-details-reason">
                                 {descriptor?.reason ||
-                                    t("Download this file to open it on your device.")}
+                                    t(
+                                        "Download this file to open it on your device.",
+                                    )}
                             </p>
                         )}
                         <dl className="file-details-metadata">
@@ -700,7 +766,7 @@ export default function Preview({
                         </dl>
                         <a
                             className="primary-button file-details-download"
-                            href={fileUrl(path, auth, true)}
+                            href={downloadHref}
                             download={item.name}
                             aria-label={t("Download Original")}
                         >
@@ -722,7 +788,9 @@ export default function Preview({
                                         setQuality(event.target.value);
                                     }}
                                 >
-                                    <option value="original">{t("Original")}</option>
+                                    <option value="original">
+                                        {t("Original")}
+                                    </option>
                                     {variants.map((value) => (
                                         <option key={value.id} value={value.id}>
                                             {value.label}
@@ -758,7 +826,8 @@ export default function Preview({
                                             setAttempt((value) => value + 1)
                                         }
                                     >
-                                        <RefreshCw size={16} /> {t("Try Preview Again")}
+                                        <RefreshCw size={16} />{" "}
+                                        {t("Try Preview Again")}
                                     </button>
                                 </div>
                             ) : failed ? (
@@ -776,14 +845,26 @@ export default function Preview({
                                               ? t("Telegram is busy")
                                               : t("Preview Unavailable")}
                                     </h3>
-                                    <p role={mediaFailure ? "status" : undefined}>
+                                    <p
+                                        role={
+                                            mediaFailure ? "status" : undefined
+                                        }
+                                    >
                                         {mediaFailure === "checking"
-                                            ? t("Checking whether Telegram is temporarily busy.")
+                                            ? t(
+                                                  "Checking whether Telegram is temporarily busy.",
+                                              )
                                             : mediaFailure === "retrying"
-                                              ? t("Waiting for Telegram capacity. This preview will retry automatically.")
+                                              ? t(
+                                                    "Waiting for Telegram capacity. This preview will retry automatically.",
+                                                )
                                               : mediaFailure === "busy"
-                                                ? "Telegram's waiting queue is full. Try again in a moment."
-                                                : t("This file could not be played or displayed by your browser. Download the original to open it on your device.")}
+                                                ? t(
+                                                      "Telegram's waiting queue is full. Try again in a moment.",
+                                                  )
+                                                : t(
+                                                      "This file could not be played or displayed by your browser. Download the original to open it on your device.",
+                                                  )}
                                     </p>
                                     {mediaFailure !== "checking" &&
                                         mediaFailure !== "retrying" && (
@@ -817,7 +898,11 @@ export default function Preview({
                                     key={item.id + ":" + attempt}
                                     fileId={item.id}
                                     src={src}
-                                    posterUrl={videoPosterUrl(path, auth)}
+                                    posterUrl={
+                                        googleOwner
+                                            ? googleDrivePosterUrl(item.id)
+                                            : videoPosterUrl(path, auth)
+                                    }
                                     name={item.name}
                                     playback={playback}
                                     qualityControl={
@@ -867,13 +952,17 @@ export default function Preview({
                                             className="preview-limit"
                                             role="status"
                                         >
-                                            {t("Showing the first 256 KB. Download the original for the complete file.")}
+                                            {t(
+                                                "Showing the first 256 KB. Download the original for the complete file.",
+                                            )}
                                         </p>
                                     )}
                                     <pre
                                         className={wrap ? "wrap-lines" : ""}
                                         tabIndex={0}
-                                        aria-label={t("Contents of ") + item.name}
+                                        aria-label={
+                                            t("Contents of ") + item.name
+                                        }
                                     >
                                         <code>
                                             {displayText(
@@ -900,6 +989,15 @@ export default function Preview({
                                         path={path}
                                         auth={auth}
                                         toolbarTarget={toolbarTarget}
+                                        urlForEntry={
+                                            googleOwner
+                                                ? (entry) =>
+                                                      googleDriveBookUrl(
+                                                          item.id,
+                                                          entry,
+                                                      )
+                                                : undefined
+                                        }
                                     />
                                 </Suspense>
                             ) : pdf ? (
@@ -909,7 +1007,8 @@ export default function Preview({
                                             className="preview-loading"
                                             role="status"
                                         >
-                                            <Spinner /> {t("Loading PDF viewer…")}
+                                            <Spinner />{" "}
+                                            {t("Loading PDF viewer…")}
                                         </div>
                                     }
                                 >
@@ -928,7 +1027,9 @@ export default function Preview({
                                     <h3>{t("No Preview for This File")}</h3>
                                     <p>
                                         {descriptor?.reason ||
-                                            t("Download the original to open this format on your device.")}
+                                            t(
+                                                "Download the original to open this format on your device.",
+                                            )}
                                     </p>
                                 </div>
                             )}

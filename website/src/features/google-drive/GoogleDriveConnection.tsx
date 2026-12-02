@@ -125,9 +125,16 @@ export default function GoogleDriveConnection({
                     <h2 id="google-drive-heading">Google Drive</h2>
                     <p>
                         {t(
-                            "Browse and import from your own Google Drive with read-only access. TGDrive never writes to or deletes from Google Drive.",
+                            "Manage your own Google Drive from TGDrive. A new connection requests full Drive access, so TGDrive can create, change, move, upload and delete files when you ask it to.",
                         )}
                     </p>
+                    {status?.connected && status.reconnect_required && (
+                        <p className="management-caption" role="status">
+                            {t(
+                                "This connection is read-only. Browsing, preview, download, import and sharing still work. Reconnect and approve full Drive access before changing files.",
+                            )}
+                        </p>
+                    )}
                     <p className="connection-summary" role="status">
                         {demoMode
                             ? t(
@@ -236,8 +243,19 @@ export default function GoogleDriveConnection({
                                     {t(
                                         "Register this exact address in your Google OAuth web client before connecting.",
                                     )}{" "}
-                                    {t("Access")}: {t("Read-only")}{" "}
-                                    <code dir="ltr">{status.scope}</code>
+                                    {t("Access")}:{" "}
+                                    {status.connected
+                                        ? status.write_access
+                                            ? t("Full Drive access")
+                                            : t("Read-only")
+                                        : t("Full Drive access")}{" "}
+                                    <code dir="ltr">
+                                        {status.connected
+                                            ? status.granted_scope ||
+                                              status.scope
+                                            : status.required_scope ||
+                                              status.scope}
+                                    </code>
                                 </p>
                             </div>
                         )}
@@ -280,6 +298,21 @@ export default function GoogleDriveConnection({
                                         <Link2 size={17} />
                                     )}
                                     {t("Connect Google Drive")}
+                                </button>
+                            )}
+                            {status?.connected && status.reconnect_required && (
+                                <button
+                                    type="button"
+                                    className="secondary-button"
+                                    disabled={disabled || dirty}
+                                    onClick={() => void connect()}
+                                >
+                                    {busy === "connect" ? (
+                                        <Spinner />
+                                    ) : (
+                                        <Link2 size={17} />
+                                    )}
+                                    {t("Reconnect Google Drive")}
                                 </button>
                             )}
                             {status?.connected &&

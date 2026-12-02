@@ -1,4 +1,21 @@
 import { t } from "./i18n";
+export interface GoogleDriveItemMeta {
+    name?: string | null;
+    mime_type?: string;
+    effective_mime_type?: string;
+    parents?: string[];
+    trashed?: boolean;
+    is_shortcut?: boolean;
+    target_id?: string | null;
+    target_mime_type?: string | null;
+    export_name?: string | null;
+    downloadable?: boolean;
+    unsupported?: boolean;
+    owned_by_me?: boolean;
+    shared?: boolean;
+    capabilities?: Record<string, boolean>;
+    has_thumbnail?: boolean;
+}
 export interface DriveItem {
     id: string;
     name: string;
@@ -10,6 +27,8 @@ export interface DriveItem {
     starred?: boolean;
     read_only?: boolean;
     demo_files?: boolean;
+    source?: "tgdrive" | "google_drive";
+    google?: GoogleDriveItemMeta;
 }
 export interface Directory {
     name?: string;
@@ -89,6 +108,11 @@ export interface Share {
     label?: string;
     id?: string;
     node_id?: string;
+    source?: "tgdrive" | "google_drive";
+    google_id?: string;
+    parent_id?: string | null;
+    parent_name?: string | null;
+    requested_id?: string | null;
     path: string;
     name?: string;
     created_at: string;
@@ -150,8 +174,7 @@ const byteNumberFormat = new Intl.NumberFormat(undefined, {
 });
 export function formatBytes(value: number | undefined): string {
     if (value === undefined || !Number.isFinite(value) || value < 0) return "—";
-    if (value < 1024)
-        return byteNumberFormat.format(value) + " B";
+    if (value < 1024) return byteNumberFormat.format(value) + " B";
     const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), 4);
     return (
         byteNumberFormat.format(value / 1024 ** exponent) +

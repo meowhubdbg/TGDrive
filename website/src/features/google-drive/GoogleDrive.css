@@ -25,208 +25,23 @@
 .google-connection-actions {
     margin-top: 18px;
 }
-.google-drive-view {
-    max-width: 1100px;
-}
-.google-drive-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-.google-breadcrumbs {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-.google-breadcrumbs > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    white-space: nowrap;
-}
-[dir="rtl"] .google-breadcrumbs svg {
-    transform: scaleX(-1);
-}
-.google-breadcrumbs .text-button[aria-current="page"] {
-    color: var(--ink);
-    font-weight: 600;
-}
-.google-destination {
-    max-width: 75ch;
-    margin: 0 0 18px;
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 1.6;
-}
-.google-empty {
-    display: grid;
-    justify-items: center;
-    gap: 14px;
-    padding: 48px 20px;
-    color: var(--muted);
-    text-align: center;
-    border-block: 1px solid var(--line-subtle);
-}
-.google-empty p {
-    margin: 0;
-    max-width: 55ch;
-    line-height: 1.6;
-}
-.google-file-head,
-.google-file-row {
-    display: grid;
-    grid-template-columns: minmax(220px, 1fr) 110px 150px 150px auto;
-    align-items: center;
-    gap: 14px;
-}
-.google-file-head {
-    padding: 10px 12px;
-    color: var(--muted);
-    font-size: 12px;
-    border-block-start: 1px solid var(--line-subtle);
-}
-.google-file-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.google-file-row {
-    min-height: 68px;
-    padding: 10px 12px;
-    border-block-start: 1px solid var(--line-subtle);
-}
-.google-file-row:last-child {
-    border-block-end: 1px solid var(--line-subtle);
-}
-.google-file-name {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-}
-.google-file-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 38px;
-    width: 38px;
-    height: 38px;
-    color: var(--icon);
-    background: var(--surface-subtle);
-    border-radius: 9px;
-}
-.google-file-title {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-}
-.google-file-title strong,
-.google-folder-button {
-    overflow-wrap: anywhere;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.4;
-}
-.google-folder-button {
-    padding: 0;
-    color: var(--ink);
-    text-align: start;
-}
-.google-folder-button:hover {
-    color: var(--action);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-.google-file-meta {
-    display: contents;
-}
-.google-file-title small,
-.google-file-size,
-.google-file-type,
-.google-file-date {
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.45;
-}
-.google-file-title small {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.google-file-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-    white-space: nowrap;
-}
-.google-file-actions .text-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    text-decoration: none;
-}
-.google-load-more {
-    display: flex;
-    justify-content: center;
-    padding: 20px 0 4px;
-}
-.google-preview {
-    display: grid;
-    place-items: center;
-    min-height: 240px;
-    background: var(--surface-subtle);
-}
-.google-preview img,
-.google-preview video {
-    display: block;
-    width: 100%;
-    max-height: min(78dvh, 900px);
-    object-fit: contain;
-    background: #000;
-}
-.google-preview img {
-    width: auto;
-    max-width: 100%;
-}
 
-@media (max-width: 760px) {
+.google-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 10px;
+}
+.google-subnav .text-button[aria-pressed="true"] {
+    color: var(--ink);
+    font-weight: 600;
+    background: var(--surface-subtle);
+}
+@media (max-width: 640px) {
     .google-redirect-row {
         flex-direction: column;
     }
     .google-redirect-row .secondary-button {
         align-self: flex-start;
-    }
-    .google-file-head {
-        display: none;
-    }
-    .google-file-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "name actions"
-            "meta meta";
-        gap: 6px 10px;
-        padding-inline: 4px;
-    }
-    .google-file-name {
-        grid-area: name;
-    }
-    .google-file-actions {
-        grid-area: actions;
-    }
-    .google-file-actions .text-button span {
-        display: none;
-    }
-    .google-file-meta {
-        grid-area: meta;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 12px;
-        padding-inline-start: 50px;
     }
 }

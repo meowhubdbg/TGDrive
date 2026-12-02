@@ -22,6 +22,9 @@ import {
     SquareCheck,
     Archive,
     FolderArchive,
+    Copy,
+    Import,
+    Link2,
 } from "lucide-react";
 import type { ActionDialogState } from "./ActionDialog";
 import {
@@ -47,6 +50,7 @@ import {
     type SortOrder,
 } from "./fileSorting";
 import { t, useLanguage } from "../../shared/i18n";
+import { googleDriveDownloadUrl } from "../google-drive/googleDriveApi";
 
 function positionItemMenu(details: HTMLDetailsElement) {
     const panel = details.querySelector<HTMLElement>(".action-menu");
@@ -113,6 +117,7 @@ export default function FileBrowser({
     searchItems,
     header,
     searchQuery = "",
+    source = "tgdrive",
 }: {
     directory: Directory;
     listingKey: string;
@@ -145,7 +150,9 @@ export default function FileBrowser({
     searchItems?: DriveItem[];
     header?: ReactNode;
     searchQuery?: string;
+    source?: "tgdrive" | "google_drive";
 }) {
+    const isGoogle = source === "google_drive";
     useLanguage();
     const [activeShares, setActiveShares] = useState<Share[]>([]);
     useEffect(() => {
@@ -173,14 +180,19 @@ export default function FileBrowser({
         return () => clearInterval(timer);
     }, [activeShares]);
     const shareIndex = useMemo(() => {
-        const active = activeShares.filter((share) => !shareExpired(share));
+        const active = activeShares.filter(
+            (share) =>
+                !shareExpired(share) &&
+                (share.source || "tgdrive") ===
+                    (isGoogle ? "google_drive" : "tgdrive"),
+        );
         return {
             ids: new Set(active.map((share) => share.node_id)),
             paths: new Set(
                 active.map((share) => share.path.replace(/\/+$/, "")),
             ),
         };
-    }, [activeShares, shareTick]);
+    }, [activeShares, shareTick, isGoogle]);
     const sharing = (item: DriveItem) => {
         let path = itemPath(item);
         if (shareIndex.ids.has(item.id) || shareIndex.paths.has(path))
@@ -444,7 +456,9 @@ export default function FileBrowser({
                                 <label className="grid-select-all file-checkbox-target">
                                     <input
                                         type="checkbox"
-                                        aria-label={t("Select All Files on This Page")}
+                                        aria-label={t(
+                                            "Select All Files on This Page",
+                                        )}
                                         checked={
                                             visibleItems.length > 0 &&
                                             visibleItems.every((item) =>
@@ -477,7 +491,9 @@ export default function FileBrowser({
                                 </label>
                             )}
                             <span className="selection-count" role="status">
-                                {chosen.length} selected
+                                {t("{count} selected", {
+                                    count: chosen.length,
+                                })}
                             </span>
                             <button
                                 className="text-button"
@@ -528,27 +544,82 @@ export default function FileBrowser({
                                 </>
                             ) : (
                                 <>
-                                    <button
-                                        className="text-button file-bulk-action"
-                                        disabled={
-                                            !chosen.length ||
-                                            directory.read_only ||
-                                            chosen.some(
-                                                (item) => item.read_only,
-                                            )
-                                        }
-                                        aria-label={t("Create ZIP")}
-                                        title={t("Create ZIP")}
-                                        onClick={() =>
-                                            showDialog({
-                                                type: "archive",
-                                                items: chosen,
-                                            })
-                                        }
-                                    >
-                                        <Archive size={16} aria-hidden="true" />{" "}
-                                        <span>{t("Create ZIP")}</span>
-                                    </button>
+                                    {isGoogle ? (
+                                        <>
+                                            <button
+                                                className="text-button file-bulk-action"
+                                                disabled={!chosen.length}
+                                                aria-label={t("Copy")}
+                                                title={t("Copy")}
+                                                onClick={() =>
+                                                    showDialog({
+                                                        type: "copy",
+                                                        items: chosen,
+                                                    })
+                                                }
+                                            >
+                                                <Copy
+                                                    size={16}
+                                                    aria-hidden="true"
+                                                />{" "}
+                                                <span>{t("Copy")}</span>
+                                            </button>
+                                            <button
+                                                className="text-button file-bulk-action"
+                                                disabled={
+                                                    !chosen.length ||
+                                                    chosen.some(
+                                                        (item) =>
+                                                            item.google
+                                                                ?.unsupported,
+                                                    )
+                                                }
+                                                aria-label={t(
+                                                    "Import to TGDrive",
+                                                )}
+                                                title={t("Import to TGDrive")}
+                                                onClick={() =>
+                                                    showDialog({
+                                                        type: "import",
+                                                        items: chosen,
+                                                    })
+                                                }
+                                            >
+                                                <Import
+                                                    size={16}
+                                                    aria-hidden="true"
+                                                />{" "}
+                                                <span>
+                                                    {t("Import to TGDrive")}
+                                                </span>
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <button
+                                            className="text-button file-bulk-action"
+                                            disabled={
+                                                !chosen.length ||
+                                                directory.read_only ||
+                                                chosen.some(
+                                                    (item) => item.read_only,
+                                                )
+                                            }
+                                            aria-label={t("Create ZIP")}
+                                            title={t("Create ZIP")}
+                                            onClick={() =>
+                                                showDialog({
+                                                    type: "archive",
+                                                    items: chosen,
+                                                })
+                                            }
+                                        >
+                                            <Archive
+                                                size={16}
+                                                aria-hidden="true"
+                                            />{" "}
+                                            <span>{t("Create ZIP")}</span>
+                                        </button>
+                                    )}
                                     <button
                                         className="text-button file-bulk-action"
                                         disabled={!chosen.length}
@@ -561,7 +632,8 @@ export default function FileBrowser({
                                             })
                                         }
                                     >
-                                        <Move size={16} /> <span>{t("Move")}</span>
+                                        <Move size={16} />{" "}
+                                        <span>{t("Move")}</span>
                                     </button>
                                     <button
                                         className="text-button file-bulk-action"
@@ -572,7 +644,8 @@ export default function FileBrowser({
                                             onAction("trash", chosen)
                                         }
                                     >
-                                        <Trash2 size={16} /> <span>{t("Trash")}</span>
+                                        <Trash2 size={16} />{" "}
+                                        <span>{t("Trash")}</span>
                                     </button>
                                 </>
                             )}
@@ -614,7 +687,9 @@ export default function FileBrowser({
                                             aria-hidden="true"
                                         />
                                         <span>
-                                            {selectionMode ? t("Done") : t("Select")}
+                                            {selectionMode
+                                                ? t("Done")
+                                                : t("Select")}
                                         </span>
                                     </button>
                                 )}
@@ -657,12 +732,14 @@ export default function FileBrowser({
                     </div>
                 </div>
             </div>
-            {!isPublic && directory.read_only && (
+            {!isPublic && !isGoogle && directory.read_only && (
                 <p
                     className="settings-help demo-files-read-only-note"
                     role="note"
                 >
-                    {t("Demo Files is read-only. You can open, preview and download these files. Use My Files to upload files, create folders and try changes.")}
+                    {t(
+                        "Demo Files is read-only. You can open, preview and download these files. Use My Files to upload files, create folders and try changes.",
+                    )}
                 </p>
             )}
             <div
@@ -713,16 +790,30 @@ export default function FileBrowser({
                         </h2>
                         <p>
                             {isStarred
-                                ? t("Star a file or folder from its actions menu to find it here.")
+                                ? t(
+                                      "Star a file or folder from its actions menu to find it here.",
+                                  )
                                 : isTrash && searchQuery
-                                  ? t("Try another name or clear the search. This search stays in Trash.")
+                                  ? t(
+                                        "Try another name or clear the search. This search stays in Trash.",
+                                    )
                                   : isTrash
-                                    ? t("Items you trash stay here until you restore or permanently delete them.")
+                                    ? t(
+                                          "Items you trash stay here until you restore or permanently delete them.",
+                                      )
                                     : isSearch
                                       ? t("Try another file or folder name.")
                                       : isPublic
-                                        ? t("The owner has not added any files to this folder.")
-                                        : t("Upload your first file or create a folder to get started.")}
+                                        ? t(
+                                              "The owner has not added any files to this folder.",
+                                          )
+                                        : isGoogle
+                                          ? t(
+                                                "This Google Drive folder is empty.",
+                                            )
+                                          : t(
+                                                "Upload your first file or create a folder to get started.",
+                                            )}
                         </p>
                         {!isPublic && !isTrash && !isSearch && !isStarred && (
                             <button
@@ -763,7 +854,9 @@ export default function FileBrowser({
                                                                     <label className="file-checkbox-target">
                                                                         <input
                                                                             type="checkbox"
-                                                                            aria-label={t("Select All Files on This Page")}
+                                                                            aria-label={t(
+                                                                                "Select All Files on This Page",
+                                                                            )}
                                                                             ref={(
                                                                                 input,
                                                                             ) => {
@@ -831,7 +924,9 @@ export default function FileBrowser({
                                                     <button
                                                         type="button"
                                                         className="column-sort-button"
-                                                        aria-label={t("Sort by Name")}
+                                                        aria-label={t(
+                                                            "Sort by Name",
+                                                        )}
                                                         onClick={() => {
                                                             setSort(
                                                                 "name",
@@ -870,7 +965,9 @@ export default function FileBrowser({
                                                 <button
                                                     type="button"
                                                     className="column-sort-button"
-                                                    aria-label={t("Sort by Date Added")}
+                                                    aria-label={t(
+                                                        "Sort by Date Added",
+                                                    )}
                                                     onClick={() => {
                                                         setSort(
                                                             "modified",
@@ -896,7 +993,9 @@ export default function FileBrowser({
                                                 <button
                                                     type="button"
                                                     className="column-sort-button"
-                                                    aria-label={t("Sort by File Size")}
+                                                    aria-label={t(
+                                                        "Sort by File Size",
+                                                    )}
                                                     onClick={() => {
                                                         setSort("size", true);
                                                         setPage(0);
@@ -980,7 +1079,9 @@ export default function FileBrowser({
                                                                         <input
                                                                             type="checkbox"
                                                                             aria-label={
-                                                                                t("Select ") +
+                                                                                t(
+                                                                                    "Select ",
+                                                                                ) +
                                                                                 item.name
                                                                             }
                                                                             checked={selected.has(
@@ -1039,20 +1140,54 @@ export default function FileBrowser({
                                                                         sharing(
                                                                             item,
                                                                         )) ||
-                                                                    item.read_only) && (
+                                                                    item.read_only ||
+                                                                    item.google
+                                                                        ?.is_shortcut ||
+                                                                    item.google
+                                                                        ?.unsupported) && (
                                                                     <span className="file-item-status">
                                                                         {item.read_only && (
                                                                             <span
                                                                                 className="file-status-label demo-files-read-only-label"
-                                                                                title={t("Read-only in the public demo")}
+                                                                                title={t(
+                                                                                    "Read-only in the public demo",
+                                                                                )}
                                                                             >
-                                                                                {t("Read-only")}
+                                                                                {t(
+                                                                                    "Read-only",
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                        {item
+                                                                            .google
+                                                                            ?.is_shortcut && (
+                                                                            <span className="file-status-label">
+                                                                                <Link2
+                                                                                    size={
+                                                                                        12
+                                                                                    }
+                                                                                    aria-hidden="true"
+                                                                                />{" "}
+                                                                                {t(
+                                                                                    "Shortcut",
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                        {item
+                                                                            .google
+                                                                            ?.unsupported && (
+                                                                            <span className="file-status-label">
+                                                                                {t(
+                                                                                    "Unsupported",
+                                                                                )}
                                                                             </span>
                                                                         )}
                                                                         {!isStarred &&
                                                                             item.starred && (
                                                                                 <span className="file-status-label">
-                                                                                    {t("Starred")}
+                                                                                    {t(
+                                                                                        "Starred",
+                                                                                    )}
                                                                                 </span>
                                                                             )}
                                                                         {!isTrash &&
@@ -1068,7 +1203,9 @@ export default function FileBrowser({
                                                                                         item,
                                                                                     )}
                                                                                 >
-                                                                                    {t("Shared")}
+                                                                                    {t(
+                                                                                        "Shared",
+                                                                                    )}
                                                                                 </span>
                                                                             )}
                                                                     </span>
@@ -1088,16 +1225,26 @@ export default function FileBrowser({
                                                             <span
                                                                 className="search-result-location"
                                                                 title={[
-                                                                    t("My Files"),
+                                                                    isGoogle
+                                                                        ? "Google Drive"
+                                                                        : t(
+                                                                              "My Files",
+                                                                          ),
                                                                     ...(item.parent_names ||
                                                                         []),
                                                                 ].join(" / ")}
                                                             >
                                                                 {isTrash
-                                                                    ? t("Deleted from: ")
+                                                                    ? t(
+                                                                          "Deleted from: ",
+                                                                      )
                                                                     : ""}
                                                                 {[
-                                                                    t("My Files"),
+                                                                    isGoogle
+                                                                        ? "Google Drive"
+                                                                        : t(
+                                                                              "My Files",
+                                                                          ),
                                                                     ...(item.parent_names ||
                                                                         []),
                                                                 ].join(" / ")}
@@ -1201,8 +1348,9 @@ export default function FileBrowser({
                                                         <summary
                                                             className="icon-button"
                                                             aria-label={
-                                                                t("Actions for ") +
-                                                                item.name
+                                                                t(
+                                                                    "Actions for ",
+                                                                ) + item.name
                                                             }
                                                         >
                                                             <MoreHorizontal
@@ -1231,7 +1379,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Restore")}
+                                                                        {t(
+                                                                            "Restore",
+                                                                        )}
                                                                     </button>
                                                                     <button
                                                                         className="danger-text"
@@ -1251,7 +1401,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Delete Permanently")}
+                                                                        {t(
+                                                                            "Delete Permanently",
+                                                                        )}
                                                                     </button>
                                                                 </>
                                                             ) : (
@@ -1269,71 +1421,97 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Open")}
+                                                                        {t(
+                                                                            "Open",
+                                                                        )}
                                                                     </button>
                                                                     {item.type ===
                                                                         "file" && (
                                                                         <>
-                                                                            <a
-                                                                                href={fileUrl(
-                                                                                    itemPath(
-                                                                                        item,
-                                                                                    ),
-                                                                                    "",
-                                                                                    true,
-                                                                                )}
-                                                                                download={
-                                                                                    item.name
-                                                                                }
-                                                                                onClick={
-                                                                                    closeItemMenus
-                                                                                }
-                                                                            >
-                                                                                <Download
-                                                                                    size={
-                                                                                        16
+                                                                            {!item
+                                                                                .google
+                                                                                ?.unsupported && (
+                                                                                <a
+                                                                                    href={
+                                                                                        isGoogle
+                                                                                            ? googleDriveDownloadUrl(
+                                                                                                  item.id,
+                                                                                              )
+                                                                                            : fileUrl(
+                                                                                                  itemPath(
+                                                                                                      item,
+                                                                                                  ),
+                                                                                                  "",
+                                                                                                  true,
+                                                                                              )
                                                                                     }
-                                                                                />{" "}
-                                                                                {t("Download")}
-                                                                            </a>
-                                                                            <button
-                                                                                role="menuitem"
-                                                                                onClick={() =>
-                                                                                    showDialog(
-                                                                                        {
-                                                                                            type: "download-link",
-                                                                                            item,
-                                                                                        },
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                <Link
-                                                                                    size={
-                                                                                        16
+                                                                                    download={
+                                                                                        item.name
                                                                                     }
-                                                                                />{" "}
-                                                                                {t("Copy Download Link")}
-                                                                            </button>
-                                                                            <button
-                                                                                role="menuitem"
-                                                                                title={t("Cache the whole file on the server for faster streaming and downloads")}
-                                                                                onClick={() =>
-                                                                                    showDialog(
-                                                                                        {
-                                                                                            type: "prepare",
-                                                                                            item,
-                                                                                        },
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                <Server
-                                                                                    size={
-                                                                                        16
+                                                                                    onClick={
+                                                                                        closeItemMenus
                                                                                     }
-                                                                                    aria-hidden="true"
-                                                                                />{" "}
-                                                                                {t("Preload file")}
-                                                                            </button>
+                                                                                >
+                                                                                    <Download
+                                                                                        size={
+                                                                                            16
+                                                                                        }
+                                                                                    />{" "}
+                                                                                    {t(
+                                                                                        "Download",
+                                                                                    )}
+                                                                                </a>
+                                                                            )}
+                                                                            {!item
+                                                                                .google
+                                                                                ?.unsupported && (
+                                                                                <button
+                                                                                    role="menuitem"
+                                                                                    onClick={() =>
+                                                                                        showDialog(
+                                                                                            {
+                                                                                                type: "download-link",
+                                                                                                item,
+                                                                                            },
+                                                                                        )
+                                                                                    }
+                                                                                >
+                                                                                    <Link
+                                                                                        size={
+                                                                                            16
+                                                                                        }
+                                                                                    />{" "}
+                                                                                    {t(
+                                                                                        "Copy Download Link",
+                                                                                    )}
+                                                                                </button>
+                                                                            )}
+                                                                            {!isGoogle && (
+                                                                                <button
+                                                                                    role="menuitem"
+                                                                                    title={t(
+                                                                                        "Cache the whole file on the server for faster streaming and downloads",
+                                                                                    )}
+                                                                                    onClick={() =>
+                                                                                        showDialog(
+                                                                                            {
+                                                                                                type: "prepare",
+                                                                                                item,
+                                                                                            },
+                                                                                        )
+                                                                                    }
+                                                                                >
+                                                                                    <Server
+                                                                                        size={
+                                                                                            16
+                                                                                        }
+                                                                                        aria-hidden="true"
+                                                                                    />{" "}
+                                                                                    {t(
+                                                                                        "Preload file",
+                                                                                    )}
+                                                                                </button>
+                                                                            )}
                                                                         </>
                                                                     )}
                                                                     {onStar && (
@@ -1356,13 +1534,44 @@ export default function FileBrowser({
                                                                                 }
                                                                             />
                                                                             {item.starred
-                                                                                ? t("Remove from Starred")
-                                                                                : t("Add to Starred")}
+                                                                                ? t(
+                                                                                      "Remove from Starred",
+                                                                                  )
+                                                                                : t(
+                                                                                      "Add to Starred",
+                                                                                  )}
                                                                         </button>
                                                                     )}
-                                                                    {isExtractableArchive(
-                                                                        item,
-                                                                    ) && (
+                                                                    {!isGoogle &&
+                                                                        isExtractableArchive(
+                                                                            item,
+                                                                        ) && (
+                                                                            <button
+                                                                                disabled={
+                                                                                    item.read_only ||
+                                                                                    directory.read_only
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    showDialog(
+                                                                                        {
+                                                                                            type: "extract",
+                                                                                            item,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <FolderArchive
+                                                                                    size={
+                                                                                        16
+                                                                                    }
+                                                                                    aria-hidden="true"
+                                                                                />{" "}
+                                                                                {t(
+                                                                                    "Extract archive",
+                                                                                )}
+                                                                            </button>
+                                                                        )}
+                                                                    {!isGoogle && (
                                                                         <button
                                                                             disabled={
                                                                                 item.read_only ||
@@ -1371,45 +1580,85 @@ export default function FileBrowser({
                                                                             onClick={() =>
                                                                                 showDialog(
                                                                                     {
-                                                                                        type: "extract",
-                                                                                        item,
+                                                                                        type: "archive",
+                                                                                        items: [
+                                                                                            item,
+                                                                                        ],
                                                                                     },
                                                                                 )
                                                                             }
                                                                         >
-                                                                            <FolderArchive
+                                                                            <Archive
                                                                                 size={
                                                                                     16
                                                                                 }
                                                                                 aria-hidden="true"
                                                                             />{" "}
-                                                                            {t("Extract archive")}
+                                                                            {t(
+                                                                                "Create ZIP",
+                                                                            )}
                                                                         </button>
                                                                     )}
-                                                                    <button
-                                                                        disabled={
-                                                                            item.read_only ||
-                                                                            directory.read_only
-                                                                        }
-                                                                        onClick={() =>
-                                                                            showDialog(
-                                                                                {
-                                                                                    type: "archive",
-                                                                                    items: [
-                                                                                        item,
-                                                                                    ],
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <Archive
-                                                                            size={
-                                                                                16
-                                                                            }
-                                                                            aria-hidden="true"
-                                                                        />{" "}
-                                                                        {t("Create ZIP")}
-                                                                    </button>
+                                                                    {isGoogle && (
+                                                                        <>
+                                                                            <button
+                                                                                disabled={
+                                                                                    item
+                                                                                        .google
+                                                                                        ?.capabilities
+                                                                                        ?.can_copy ===
+                                                                                    false
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    showDialog(
+                                                                                        {
+                                                                                            type: "copy",
+                                                                                            items: [
+                                                                                                item,
+                                                                                            ],
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Copy
+                                                                                    size={
+                                                                                        16
+                                                                                    }
+                                                                                    aria-hidden="true"
+                                                                                />{" "}
+                                                                                {t(
+                                                                                    "Copy",
+                                                                                )}
+                                                                            </button>
+                                                                            <button
+                                                                                disabled={
+                                                                                    item
+                                                                                        .google
+                                                                                        ?.unsupported
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    showDialog(
+                                                                                        {
+                                                                                            type: "import",
+                                                                                            items: [
+                                                                                                item,
+                                                                                            ],
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Import
+                                                                                    size={
+                                                                                        16
+                                                                                    }
+                                                                                    aria-hidden="true"
+                                                                                />{" "}
+                                                                                {t(
+                                                                                    "Import to TGDrive",
+                                                                                )}
+                                                                            </button>
+                                                                        </>
+                                                                    )}
                                                                     <button
                                                                         onClick={() =>
                                                                             showDialog(
@@ -1425,7 +1674,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Rename")}
+                                                                        {t(
+                                                                            "Rename",
+                                                                        )}
                                                                     </button>
                                                                     <button
                                                                         onClick={() =>
@@ -1444,7 +1695,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Move")}
+                                                                        {t(
+                                                                            "Move",
+                                                                        )}
                                                                     </button>
                                                                     <button
                                                                         onClick={() =>
@@ -1461,7 +1714,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Share Link")}
+                                                                        {t(
+                                                                            "Share Link",
+                                                                        )}
                                                                     </button>
                                                                     <button
                                                                         className="danger-text"
@@ -1480,7 +1735,9 @@ export default function FileBrowser({
                                                                                 16
                                                                             }
                                                                         />{" "}
-                                                                        {t("Move to Trash")}
+                                                                        {t(
+                                                                            "Move to Trash",
+                                                                        )}
                                                                     </button>
                                                                 </>
                                                             )}
@@ -1499,11 +1756,11 @@ export default function FileBrowser({
                                 <div className="pagination">
                                     <span>
                                         {t("Results {from}–{to}", {
-                                        from: searchPagination.offset + 1,
-                                        to:
-                                            searchPagination.offset +
-                                            allItems.length,
-                                    })}
+                                            from: searchPagination.offset + 1,
+                                            to:
+                                                searchPagination.offset +
+                                                allItems.length,
+                                        })}
                                     </span>
                                     <button
                                         type="button"

@@ -224,6 +224,12 @@ For a download manager, choose **Copy Download Link**. It creates or reuses a
 separate share labelled **Download link**; new ones expire after one day. Keep
 the URL private and manage it in **Shared Links**.
 
+Google Drive files and folders share the same way, and their links are listed
+together with TGDrive links in **Shared Links**, where you can also locate the
+source item in Google Drive. Sharing does not change the item's Google
+permissions; recipients read through your TGDrive server.
+[Google Drive sharing](google-drive.md#share-google-drive-items).
+
 ### Embed a file or folder in a website
 
 Create a share, choose **Copy Embed Link**, then use it as your iframe's `src`.
@@ -243,8 +249,8 @@ For example, replace the URL here with your copied link:
 ```
 
 Files open in the viewer; folders allow browsing, previews and downloads without
-owner login. TGDrive must remain reachable. The embed uses the same share's
-access, expiry and revocation; copying it creates no additional link.
+owner login. Google Drive shares embed the same way. TGDrive must remain
+reachable. The embed uses the same share's access, expiry and revocation; copying it creates no additional link.
 Anyone viewing the containing page can obtain the link.
 
 If blocked, allow TGDrive in your site's frame policy and framing of **`/embed`
@@ -401,13 +407,20 @@ TGDrive stops seeding after download. Import only content you are entitled to us
 ## Browse and import Google Drive
 
 After connecting an account in **Management → Connections**, open
-**Google Drive** in the main navigation to browse folders live without copying
-them. **Download** streams one file through TGDrive. **Import to TGDrive**
-copies a file or a whole folder, preserving nested structure, into the TGDrive
-folder shown at the top of the page. Follow counts for imported, skipped and
-failed items in **Transfers**. Google Docs, Sheets, Slides and Drawings are
-exported to `.docx`, `.xlsx`, `.pptx` and `.png`. See the
-[Google Drive guide](google-drive.md) for OAuth setup and limits.
+**Google Drive** in the main navigation to manage the account live without
+copying it: browse, search, preview, download, organize, star, trash, upload
+and share, with **Starred** and **Trash** views. New connections approve full
+Drive access so changes are possible; an older read-only connection keeps
+reading and sharing until you reconnect. Keep the browser open during Google
+uploads — they have no server queue or resume.
+
+**Import to TGDrive** copies a file or a whole folder, preserving nested
+structure, into the TGDrive folder shown at the top of the page. Follow counts
+for imported, skipped and failed items in **Transfers**. Google Docs, Sheets,
+Slides and Drawings are exported to `.docx`, `.xlsx`, `.pptx` and `.png`.
+Permanently deleting in Google Drive deletes there, not copies already
+imported into TGDrive. See the [Google Drive guide](google-drive.md) for the
+full-access warning, OAuth setup, sharing and limits.
 
 ## Use several devices
 
@@ -426,7 +439,7 @@ links when they need only selected files. For access while your laptop is off,
 | --- | --- |
 | **My Files / Starred / Trash** | Browse, bookmark or restore files |
 | **Transfers / Shared Links** | Follow work or manage access |
-| **Google Drive** | Browse a connected Google account live and import on demand |
+| **Google Drive** | Manage and share a connected Google account live; import on demand |
 | **Monitor → Performance / Preloads** | Inspect resources or prepare cached files |
 | **Management → Connections / Storage & Backups** | Manage accounts, saved data and recovery |
 | **Configuration** | Cache, transfer limits, timezone and bot upload destination |
@@ -500,7 +513,7 @@ when saved; `PUBLIC_URL` can supply it earlier. Installations using only
 Browse, preview and download the protected **Demo Files** collection. Use
 **My Files** outside that collection to try uploads, organizing and sharing.
 Configuration/Management are visible with changes locked; recovery keys cannot
-be downloaded.
+be downloaded, and restricted demo sessions cannot use Google Drive.
 
 **Use disposable, non-private files only.** Other visitors can change/delete
 unprotected files. Demo mode does not automatically reset them or provide

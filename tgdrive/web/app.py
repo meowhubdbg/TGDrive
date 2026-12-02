@@ -711,6 +711,10 @@ def create_app(
         requested = payload.path
         if _is_admin(request) or not requested.startswith("/share_"):
             await require_admin(request)
+        if requested.startswith("/share_") and payload.auth:
+            google = await _google_share_directory(request, requested, payload.auth)
+            if google is not None:
+                return google
         store = _store(request)
 
         def read_directory():
@@ -1034,6 +1038,94 @@ def create_app(
             snapshot = (await cancel(payload.id)).as_dict()
         return {"status": "ok", "id": snapshot["id"], "data": snapshot}
 
+    def _google_service(request: Request):
+        service = getattr(_runtime(request), "google_drive", None)
+        if service is None:
+            service = getattr(request.app.state, "google_drive", None)
+        return service
+
+    async def _google_share_context(
+        request: Request,
+        path: str,
+        auth: str | None,
+        *,
+        expected_type: str | None = None,
+    ):
+        """Resolve a Google share token, or None for a regular TGDrive share.
+
+        A token that matches a Google share never falls back to regular
+        authorization, so a Google ID can never be used to reach a TGDrive
+        node (or the reverse) through a colliding identifier.
+        """
+        if not auth:
+            return None
+        service = _google_service(request)
+        if service is None:
+            return None
+        if await service.find_share_by_token(auth) is None:
+            return None
+        if getattr(
+            getattr(_runtime(request), "backup", None), "recovery_required", False
+        ):
+            raise RecoveryConflict("Shared access is paused until recovery completes")
+        segments = [segment for segment in path.split("/") if segment]
+        if not segments:
+            raise HTTPException(status_code=403, detail="Invalid share link")
+        from tgdrive.google_drive.service import GoogleDriveError
+
+        try:
+            share, raw, item = await service.authorize_share(
+                auth,
+                segments[-1],
+                expected_type=expected_type,
+                path_segments=segments,
+            )
+        except GoogleDriveError as exc:
+            if exc.code in {
+                "GOOGLE_DRIVE_SHARE_INVALID",
+                "GOOGLE_DRIVE_SHARE_EXPIRED",
+                "GOOGLE_DRIVE_NOT_FOUND",
+                "GOOGLE_DRIVE_UNSUPPORTED",
+            }:
+                raise HTTPException(
+                    status_code=403, detail="Invalid share link"
+                ) from exc
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        return service, share, raw, item, segments
+
+    async def _google_share_directory(
+        request: Request, requested: str, auth: str
+    ) -> JSONResponse | None:
+        service = _google_service(request)
+        if service is None or await service.find_share_by_token(auth) is None:
+            return None
+        if getattr(
+            getattr(_runtime(request), "backup", None), "recovery_required", False
+        ):
+            raise RecoveryConflict("Shared access is paused until recovery completes")
+        segments = [
+            segment
+            for segment in requested.removeprefix("/share_").split("/")
+            if segment
+        ]
+        from tgdrive.google_drive.service import GoogleDriveError
+
+        try:
+            data, auth_home_path = await service.public_directory(auth, segments)
+        except GoogleDriveError as exc:
+            if exc.code.startswith("GOOGLE_DRIVE_SHARE") or exc.code in {
+                "GOOGLE_DRIVE_NOT_FOUND",
+                "GOOGLE_DRIVE_UNSUPPORTED",
+            }:
+                raise HTTPException(
+                    status_code=403, detail="Invalid share link"
+                ) from exc
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        return JSONResponse(
+            {"status": "ok", "data": data, "auth_home_path": auth_home_path},
+            headers={"Cache-Control": "no-store"},
+        )
+
     def authorized_file(
         request: Request, path: str, auth: str | None
     ) -> tuple[str, dict[str, Any]]:
@@ -1046,7 +1138,16 @@ def create_app(
                 "Preserve local data and recover the latest Telegram checkpoint."
             )
         if path != "/":
-            path = store.resolve_id(path.rstrip("/").rsplit("/", 1)[-1])
+            try:
+                path = store.resolve_id(path.rstrip("/").rsplit("/", 1)[-1])
+            except Exception:
+                # A revoked/unknown share token must not reveal whether the
+                # id exists in TGDrive (Google ids never do).
+                if auth is not None:
+                    raise HTTPException(
+                        status_code=403, detail="Invalid share link"
+                    ) from None
+                raise
         if auth is not None or not _is_admin(request):
             try:
                 authorized = store.authorize_file(path, auth or "")
@@ -1062,6 +1163,25 @@ def create_app(
         path: Annotated[str, Query(min_length=1, max_length=4096)],
         auth: Annotated[str, Query(min_length=1, max_length=512)],
     ) -> dict[str, Any]:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            _service, _share, _raw, item, _segments = google
+            result = {
+                "id": str(item["id"]),
+                "name": item.get("export_name") or item.get("name"),
+                "type": "file",
+                "path": "",
+                "upload_date": item.get("modified_time") or item.get("created_time"),
+                "source": "google_drive",
+                "google": {
+                    "downloadable": bool(item.get("downloadable")),
+                    "unsupported": bool(item.get("unsupported")),
+                    "effective_mime_type": item.get("effective_mime_type"),
+                },
+            }
+            if item.get("size") is not None:
+                result["size"] = int(item["size"])
+            return result
         _, data = await asyncio.to_thread(authorized_file, request, path, auth)
         return {
             key: data[key] for key in ("id", "name", "type", "size", "upload_date")
@@ -1073,6 +1193,15 @@ def create_app(
         path: Annotated[str, Query(min_length=1, max_length=4096)],
         auth: Annotated[str | None, Query(max_length=512)] = None,
     ) -> dict[str, Any]:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            service, _share, _raw, item, _segments = google
+            result = await service.preview_descriptor(
+                item, path=path, auth=auth, owner=False
+            )
+            # Re-authorize so a revoke/expiry during the read wins.
+            await _google_share_context(request, path, auth, expected_type="file")
+            return result
         path, file_data = authorized_file(request, path, auth)
         try:
             result = await describe_preview(
@@ -1098,6 +1227,31 @@ def create_app(
         entry: Annotated[str | None, Query(min_length=1, max_length=1024)] = None,
     ) -> Response:
         from tgdrive.media.books import BookCache, parse_book, read_range
+
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            service, _share, _raw, item, _segments = google
+            data = {
+                "name": item.get("export_name") or item.get("name"),
+                "size": int(item.get("size") or 0),
+            }
+
+            async def google_fetch(start, count):
+                await _google_share_context(request, path, auth, expected_type="file")
+                return await service.read_range(str(item["id"]), start, count)
+
+            result = await parse_book(data, google_fetch, entry, raw_images=True)
+            await _google_share_context(request, path, auth, expected_type="file")
+            headers = {
+                "Cache-Control": "private, no-cache",
+                "Vary": "Cookie",
+                "X-Content-Type-Options": "nosniff",
+            }
+            if result.get("kind") == "image":
+                return Response(
+                    result["content"], media_type=result["mime"], headers=headers
+                )
+            return JSONResponse(result, headers=headers)
 
         path, data = authorized_file(request, path, auth)
         cache = getattr(app.state, "book_cache", None)
@@ -1187,6 +1341,23 @@ def create_app(
         path: Annotated[str, Query(min_length=1, max_length=4096)],
         auth: Annotated[str | None, Query(max_length=512)] = None,
     ) -> Response:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            service, _share, raw, item, _segments = google
+            headers = {"Cache-Control": "private, no-cache", "Vary": "Cookie"}
+            result = await service.thumbnail_bytes(
+                raw if raw.get("_thumbnail_link") else item
+            )
+            await _google_share_context(request, path, auth, expected_type="file")
+            if result is None:
+                return Response(status_code=204, headers=headers)
+            content, mime = result
+            import hashlib
+
+            headers["ETag"] = '"' + hashlib.sha256(content).hexdigest() + '"'
+            if request.headers.get("if-none-match") == headers["ETag"]:
+                return Response(status_code=304, headers=headers)
+            return Response(content, media_type=mime, headers=headers)
         path, file_data = authorized_file(request, path, auth)
         # Prefer upload-generated/provider covers; missing derivatives can use
         # a complete verified original already cached, without origin reads.
@@ -1292,6 +1463,23 @@ def create_app(
         path: Annotated[str, Query(min_length=1, max_length=4096)],
         auth: Annotated[str | None, Query(max_length=512)] = None,
     ) -> Response:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            service, _share, raw, item, _segments = google
+            headers = {"Cache-Control": "private, no-cache", "Vary": "Cookie"}
+            result = await service.thumbnail_bytes(
+                raw if raw.get("_thumbnail_link") else item
+            )
+            await _google_share_context(request, path, auth, expected_type="file")
+            if result is None:
+                return Response(status_code=204, headers=headers)
+            content, mime = result
+            import hashlib
+
+            headers["ETag"] = '"' + hashlib.sha256(content).hexdigest() + '"'
+            if request.headers.get("if-none-match") == headers["ETag"]:
+                return Response(status_code=304, headers=headers)
+            return Response(content, media_type=mime, headers=headers)
         path, file_data = authorized_file(request, path, auth)
         headers = {"Cache-Control": "private, no-cache", "Vary": "Cookie"}
 
@@ -1347,6 +1535,20 @@ def create_app(
         path: Annotated[str, Query(min_length=1, max_length=4096)],
         auth: Annotated[str | None, Query(max_length=512)] = None,
     ) -> dict[str, Any]:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            _service, _share, _raw, item, _segments = google
+            return {
+                "original": {
+                    "id": "original",
+                    "label": "Original",
+                    "is_original": True,
+                    "size": item.get("size"),
+                    "mime_type": item.get("export_mime_type")
+                    or item.get("effective_mime_type"),
+                },
+                "variants": [],
+            }
         _path, file_data = authorized_file(request, path, auth)
         try:
             result = await describe_media(
@@ -1374,6 +1576,26 @@ def create_app(
             str | None, Query(max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
         ] = None,
     ) -> Response:
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            service, _share, _raw, item, _segments = google
+            from tgdrive.google_drive.api import google_content_response
+            from tgdrive.google_drive.service import GoogleDriveError
+
+            async def google_authorize():
+                await _google_share_context(request, path, auth, expected_type="file")
+
+            try:
+                return await google_content_response(
+                    service,
+                    str(item["id"]),
+                    request,
+                    download=download,
+                    preview=preview,
+                    authorize=google_authorize,
+                )
+            except GoogleDriveError as exc:
+                raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
         path, file_data = authorized_file(request, path, auth)
 
         pool = _runtime(request).pool
@@ -1499,6 +1721,19 @@ def create_app(
         ],
         auth: Annotated[str | None, Query(max_length=512)] = None,
     ):
+        google = await _google_share_context(request, path, auth, expected_type="file")
+        if google is not None:
+            _service, _share, _raw, item, _segments = google
+            return JSONResponse(
+                {
+                    "queue": None,
+                    "size": item.get("size"),
+                    "phase": None,
+                    "code": None,
+                    "retry_after": None,
+                },
+                headers={"Cache-Control": "no-store"},
+            )
         _, data = authorized_file(request, path, auth)
         pool = _runtime(request).pool
         estimate = getattr(pool, "queue_estimate", None)

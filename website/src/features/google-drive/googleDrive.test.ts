@@ -4,9 +4,16 @@ import { setLanguage, STRINGS } from "../../shared/i18n";
 import type { Job } from "../../shared/types";
 import { fromJob } from "../transfers/transfers";
 import {
+    googleDriveBookUrl,
+    googleDriveContentUrl,
+    googleDriveDescriptorUrl,
     googleDriveDownloadUrl,
     googleDriveErrorMessage,
+    googleDriveItem,
+    googleDriveMediaUrl,
+    googleDrivePosterUrl,
     googleDrivePreviewUrl,
+    googleDriveThumbnailUrl,
     googleDriveTypeKey,
     type GoogleDriveItem,
 } from "./googleDriveApi";
@@ -80,6 +87,57 @@ describe("Google Drive frontend helpers", () => {
         expect(googleDrivePreviewUrl("a/b?c")).toBe(
             "/api/v1/google-drive/files/a%2Fb%3Fc/preview",
         );
+    });
+
+    it("converts to the regular DriveItem shape with Google metadata", () => {
+        const converted = googleDriveItem(
+            item({ has_thumbnail: true, starred: true }),
+            "/folder-1",
+        );
+        expect(converted).toMatchObject({
+            id: "file-1",
+            name: "Report.docx",
+            path: "/folder-1",
+            type: "file",
+            starred: true,
+            source: "google_drive",
+        });
+        expect(converted.google?.name).toBe("Report");
+        expect(converted.google?.has_thumbnail).toBe(true);
+    });
+
+    it("builds owner preview, media, poster, thumbnail and book URLs", () => {
+        expect(googleDriveContentUrl("a/b")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/content?preview=1",
+        );
+        expect(googleDriveDescriptorUrl("a/b")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/preview-descriptor",
+        );
+        expect(googleDriveMediaUrl("a/b")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/media",
+        );
+        expect(googleDrivePosterUrl("a/b")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/poster",
+        );
+        expect(googleDriveThumbnailUrl("a/b")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/thumbnail",
+        );
+        expect(googleDriveBookUrl("a/b", "chapter 1.xhtml")).toBe(
+            "/api/v1/google-drive/files/a%2Fb/books?entry=chapter+1.xhtml",
+        );
+    });
+
+    it("translates the read-only reconnect requirement to Hebrew", () => {
+        setLanguage("he");
+        const message = googleDriveErrorMessage(
+            new ApiError(
+                "raw detail",
+                409,
+                "GOOGLE_DRIVE_WRITE_RECONNECT_REQUIRED",
+            ),
+        );
+        expect(message).toContain("לקריאה בלבד");
+        expect(message).not.toContain("raw detail");
     });
 
     it("renders Google import jobs with translated counts, not raw errors", () => {

@@ -135,13 +135,15 @@ export function safeNodes(data: unknown): Node[] {
             id: typeof node.id === "string" ? node.id.slice(0, 128) : undefined,
         };
     }
-    if (!Array.isArray(data)) throw new Error(t("The chapter could not be read."));
+    if (!Array.isArray(data))
+        throw new Error(t("The chapter could not be read."));
     return data.map((node) => visit(node, 0));
 }
 export function bookEntryLabel(entry: Entry, index: number): string {
     if (!/\.(xhtml|html?)$/i.test(entry.label)) return entry.label;
     if (index === 0 || /cover/i.test(entry.label)) return t("Cover");
-    if (/wrap|spine/i.test(entry.label)) return t("Illustration ") + (index + 1);
+    if (/wrap|spine/i.test(entry.label))
+        return t("Illustration ") + (index + 1);
     return t("Section ") + (index + 1);
 }
 export function isIllustratedPage(nodes: Node[]): boolean {
@@ -176,11 +178,15 @@ export default function BookPreview({
     path,
     auth,
     toolbarTarget,
+    urlForEntry,
 }: {
     path: string;
     auth: string;
     toolbarTarget: HTMLElement | null;
+    urlForEntry?: (entry?: string) => string;
 }) {
+    const resolveBookUrl =
+        urlForEntry || ((entry?: string) => bookUrl(path, auth, entry));
     useLanguage();
     const [book, setBook] = useState<Book | null>(null);
     const [selected, setSelected] = useState("");
@@ -211,7 +217,7 @@ export default function BookPreview({
         const controller = new AbortController();
         setLoading(true);
         setError("");
-        void bookJson(bookUrl(path, auth), controller.signal)
+        void bookJson(resolveBookUrl(), controller.signal)
             .then(validateBook)
             .then((result) => {
                 if (controller.signal.aborted) return;
@@ -253,7 +259,7 @@ export default function BookPreview({
         setLoading(true);
         setError("");
         setNodes([]);
-        void bookJson(bookUrl(path, auth, selected), controller.signal)
+        void bookJson(resolveBookUrl(selected), controller.signal)
             .then((result) => {
                 if (result.kind !== "chapter")
                     throw new Error(
@@ -315,7 +321,7 @@ export default function BookPreview({
                 <BookImage
                     key={key}
                     id={id}
-                    src={bookUrl(path, auth, node.src)}
+                    src={resolveBookUrl(node.src)}
                     alt={node.alt || ""}
                 />
             ) : null;
@@ -341,7 +347,11 @@ export default function BookPreview({
         );
     };
     const toolbar = book && (
-        <div className="book-toolbar" role="group" aria-label={t("Reader controls")}>
+        <div
+            className="book-toolbar"
+            role="group"
+            aria-label={t("Reader controls")}
+        >
             <button
                 className="icon-button"
                 aria-label={t("Previous chapter or page")}
@@ -386,7 +396,10 @@ export default function BookPreview({
                     }
                 }}
             >
-                <summary className="icon-button" aria-label={t("Reading options")}>
+                <summary
+                    className="icon-button"
+                    aria-label={t("Reading options")}
+                >
                     <Settings2 size={19} />
                 </summary>
                 <div className="book-options-panel">
@@ -418,7 +431,9 @@ export default function BookPreview({
                                     }
                                 >
                                     <option value="serif">{t("Serif")}</option>
-                                    <option value="sans">{t("Sans serif")}</option>
+                                    <option value="sans">
+                                        {t("Sans serif")}
+                                    </option>
                                 </select>
                             </label>
                         </>
@@ -481,10 +496,7 @@ export default function BookPreview({
                 <div className="book-message" role="status">
                     <Spinner />
                     {t("Loading {kind}…", {
-                        kind:
-                            book?.kind === "epub"
-                                ? t("chapter")
-                                : t("book"),
+                        kind: book?.kind === "epub" ? t("chapter") : t("book"),
                     })}
                 </div>
             )}
@@ -521,9 +533,12 @@ export default function BookPreview({
                     <BookImage
                         key={selected + attempt}
                         eager
-                        src={bookUrl(path, auth, selected)}
+                        src={resolveBookUrl(selected)}
                         alt={
-                            t("Page ") + (index + 1) + t(" of ") + book.entries.length
+                            t("Page ") +
+                            (index + 1) +
+                            t(" of ") +
+                            book.entries.length
                         }
                     />
                 )}

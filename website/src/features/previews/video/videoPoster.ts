@@ -58,14 +58,14 @@ export async function loadVideoPoster(
         const response = await fetch(url, {
             credentials: "same-origin",
             cache: "no-cache",
-            headers: { Accept: "image/jpeg" },
+            headers: { Accept: "image/jpeg, image/png, image/webp" },
             signal: requestSignal,
         });
+        const mime = response.headers.get("content-type")?.split(";")[0].trim();
         if (
             !response.ok ||
             response.status === 204 ||
-            response.headers.get("content-type")?.split(";")[0].trim() !==
-                "image/jpeg"
+            !["image/jpeg", "image/png", "image/webp"].includes(mime || "")
         ) {
             await response.body?.cancel();
             return null;
@@ -75,16 +75,31 @@ export async function loadVideoPoster(
             1024 * 1024,
             requestSignal,
         );
-        if (
-            bytes.length < 5 ||
-            bytes[0] !== 0xff ||
-            bytes[1] !== 0xd8 ||
-            bytes[2] !== 0xff ||
-            bytes.at(-2) !== 0xff ||
-            bytes.at(-1) !== 0xd9
-        )
-            return null;
-        return new Blob([bytes.slice()], { type: "image/jpeg" });
+        const valid =
+            mime === "image/jpeg"
+                ? bytes.length >= 5 &&
+                  bytes[0] === 0xff &&
+                  bytes[1] === 0xd8 &&
+                  bytes[2] === 0xff &&
+                  bytes.at(-2) === 0xff &&
+                  bytes.at(-1) === 0xd9
+                : mime === "image/png"
+                  ? bytes.length >= 8 &&
+                    bytes[0] === 0x89 &&
+                    bytes[1] === 0x50 &&
+                    bytes[2] === 0x4e &&
+                    bytes[3] === 0x47
+                  : bytes.length >= 12 &&
+                    bytes[0] === 0x52 &&
+                    bytes[1] === 0x49 &&
+                    bytes[2] === 0x46 &&
+                    bytes[3] === 0x46 &&
+                    bytes[8] === 0x57 &&
+                    bytes[9] === 0x45 &&
+                    bytes[10] === 0x42 &&
+                    bytes[11] === 0x50;
+        if (!valid) return null;
+        return new Blob([bytes.slice()], { type: mime });
     } catch {
         return null;
     }
