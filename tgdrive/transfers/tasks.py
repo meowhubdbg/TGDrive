@@ -219,6 +219,7 @@ class TransferRecord:
             self.committed.context.get("torrent_parent_id")
             or self.committed.context.get("archive_parent_id")
             or self.committed.context.get("google_parent_id")
+            or self.committed.context.get("file_host_parent_id")
         ) or (self.terminal and bool(self.committed.context.get("history_cleared")))
 
     def as_dict(self) -> dict[str, Any]:
@@ -311,6 +312,17 @@ class TransferRecord:
                 "skipped": int(self.context.get("google_skipped_files") or 0),
                 "failed": int(self.context.get("google_failed_files") or 0),
                 "errors": list(self.context.get("google_errors") or [])[-10:],
+            }
+        if self.context.get("kind") == "file_host":
+            result["name"] = self.context.get("name", "Import")
+            result["source"] = self.context.get("source_kind")
+            result["error_code"] = self.context.get("file_host_error_code")
+            result["file_host_files"] = {
+                "total": int(self.context.get("file_host_total_files") or 0),
+                "completed": int(self.context.get("file_host_completed_files") or 0),
+                "skipped": int(self.context.get("file_host_skipped_files") or 0),
+                "failed": int(self.context.get("file_host_failed_files") or 0),
+                "errors": list(self.context.get("file_host_errors") or [])[-10:],
             }
         if self.context.get("source_kind") == "torrent":
             result["name"] = self.context.get("name", "Torrent import")
@@ -654,6 +666,7 @@ class TransferRegistry:
             "extract",
             "delete",
             "google_drive",
+            "file_host",
         } and record.status not in {TransferStatus.COMPLETED, TransferStatus.CANCELLED}:
             return True
         source = record.context.get("local_path")

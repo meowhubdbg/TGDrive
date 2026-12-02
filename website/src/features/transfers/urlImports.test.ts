@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../../shared/api";
-import { fromJob, TransferManager } from "./transfers";
+import { fileHostErrorMessage, fromJob, TransferManager } from "./transfers";
 import type { Job } from "../../shared/types";
 import { setLanguage } from "../../shared/i18n";
 
@@ -153,4 +153,45 @@ it("shows a source retry countdown and its bounded attempt count", () => {
         "Source interrupted · retrying automatically in 4s · attempt 2 of 4",
     );
     expect(state.phase).not.toContain("Telegram");
+});
+
+it("shows file-host source, counts and translated errors without raw detail", () => {
+    const state = fromJob(
+        {
+            ...job,
+            kind: "file_host",
+            source: "mega",
+            name: "Root",
+            phase: "downloading",
+            current: 10,
+            total: 20,
+            file_host_files: {
+                total: 3,
+                completed: 1,
+                skipped: 0,
+                failed: 0,
+                errors: [],
+            },
+        },
+        "remote",
+    );
+    expect(state.phase).toBe("Importing from MEGA · 1/3 files");
+    expect(state.name).toBe("Root");
+    const failed = fromJob(
+        {
+            ...job,
+            kind: "file_host",
+            source: "mediafire",
+            status: "error",
+            phase: "error",
+            error: "raw provider detail",
+            error_code: "quota",
+        },
+        "remote",
+    );
+    expect(failed.error).toBe(
+        "The provider download quota is exhausted. Wait and retry later.",
+    );
+    expect(failed.error).not.toContain("raw");
+    expect(fileHostErrorMessage("missing_key")).toContain("decryption key");
 });

@@ -50,6 +50,14 @@ export interface FolderUploadMetadata {
     root_path: string;
     created_at: number;
 }
+export interface RemoteInspectInfo {
+    file_name: string;
+    file_size: number;
+    content_type: string | null;
+    source: string;
+    kind: string;
+    file_count: number | null;
+}
 export interface Job {
     history_cleared?: boolean;
     folder_upload?: FolderUploadMetadata;
@@ -57,6 +65,15 @@ export interface Job {
     telegram_parts?: { total: number; stored: number };
     torrent_files?: { total: number; completed: number };
     google_files?: {
+        total: number;
+        completed: number;
+        skipped: number;
+        failed: number;
+        errors: { name: string; code: string; detail: string }[];
+    };
+    source?: string;
+    error_code?: string | null;
+    file_host_files?: {
         total: number;
         completed: number;
         skipped: number;

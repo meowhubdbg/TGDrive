@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import inspect
+import json
 import logging
 import math
+import os
 import secrets
 import shutil
 import stat
@@ -30,6 +33,12 @@ from tgdrive.core.security import safe_name
 from tgdrive.recovery.backup import BackupError
 from tgdrive.storage.store import DriveStore
 from tgdrive.telegram.client_pool import ClientPool, current_upload_limit
+from tgdrive.transfers.file_hosts import (
+    FileHostClient,
+    FileHostError,
+    HostManifest,
+    parse_link,
+)
 from tgdrive.transfers.remote import (
     REMOTE_MAX_ATTEMPTS,
     RemoteCancelled,
@@ -150,6 +159,7 @@ class TransferManager:
         self.pool = pool
         self.store = store
         self.remote = remote
+        self.file_hosts = FileHostClient(remote)
         self.registry = registry
         self.registry.demo_mode = bool(getattr(settings, "demo_mode", False))
         self._ensure_backup = ensure_backup
@@ -361,12 +371,89 @@ class TransferManager:
         finally:
             await upload.close()
 
-    async def inspect_remote(self, url: str) -> RemoteFileInfo:
+    async def inspect_remote(
+        self, url: str, password: str | None = None
+    ) -> RemoteFileInfo:
+        parsed = parse_link(url)
+        if parsed is not None:
+            manifest = await self._file_host_manifest(parsed, password)
+            limit = await current_upload_limit(self.settings, self.pool)
+            if manifest.kind == "file" and manifest.total_size > limit:
+                raise RemoteTooLarge(limit, manifest.total_size)
+            return RemoteFileInfo(
+                url="",
+                filename=manifest.name,
+                size=manifest.total_size,
+                content_type=manifest.content_type,
+                etag=None,
+                source=manifest.source,
+                kind=manifest.kind,
+                file_count=len(manifest.files),
+            )
         info = await self.remote.inspect(url)
         limit = await current_upload_limit(self.settings, self.pool)
         if info.size is not None and info.size > limit:
             raise RemoteTooLarge(limit, info.size)
         return info
+
+    async def _file_host_manifest(
+        self,
+        parsed,
+        password: str | None,
+        cancel_event: asyncio.Event | None = None,
+    ) -> HostManifest:
+        last_error: FileHostError | None = None
+        for attempt in range(1, REMOTE_MAX_ATTEMPTS + 1):
+            try:
+                return await self.file_hosts.manifest(
+                    parsed, password=password, cancel_event=cancel_event
+                )
+            except FileHostError as error:
+                if not error.retryable or attempt == REMOTE_MAX_ATTEMPTS:
+                    raise
+                last_error = error
+                await self._file_host_wait(2.0**attempt, cancel_event)
+        raise last_error  # pragma: no cover
+
+    @staticmethod
+    async def _file_host_wait(delay: float, cancel_event: asyncio.Event | None) -> None:
+        if cancel_event is None:
+            await asyncio.sleep(delay)
+            return
+        try:
+            await asyncio.wait_for(cancel_event.wait(), delay)
+        except TimeoutError:
+            return
+        raise TransferCancelled("Transfer cancelled")
+
+    def _encrypt_file_host_source(self, url: str, password: str | None) -> str:
+        # A MEGA link contains its decryption key, so the durable job row
+        # stores only an AES-GCM ciphertext keyed by the session secret.
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        nonce = os.urandom(12)
+        payload = json.dumps({"url": url, "password": password}).encode()
+        ciphertext = AESGCM(self.settings.session_key).encrypt(
+            nonce, payload, b"tgdrive-file-host-v1"
+        )
+        return base64.urlsafe_b64encode(nonce + ciphertext).decode().rstrip("=")
+
+    def _decrypt_file_host_source(
+        self, record: TransferRecord
+    ) -> tuple[str, str | None]:
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        encoded = str(record.context.get("encrypted_source") or "")
+        try:
+            raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+            payload = AESGCM(self.settings.session_key).decrypt(
+                raw[:12], raw[12:], b"tgdrive-file-host-v1"
+            )
+            data = json.loads(payload)
+            return str(data["url"]), data.get("password")
+        except ValueError, KeyError, InvalidTag:
+            raise FileHostError("invalid_link", status=400) from None
 
     async def start_archive(
         self, *, paths, destination, name, allow_public_exposure=False
@@ -694,11 +781,41 @@ class TransferManager:
         destination: str,
         filename: str | None,
         single_threaded: bool = False,
+        password: str | None = None,
     ) -> TransferRecord:
         if self._check_upload_allowed is not None:
             self._check_upload_allowed()
         binding = self.store.upload_destination(destination)
         destination = binding["path"]
+        parsed = parse_link(url)
+        if parsed is not None:
+            label = "MediaFire" if parsed.source == "mediafire" else "MEGA"
+            record = await self.registry.create(
+                "checking_source",
+                context=dict(
+                    kind="file_host",
+                    source_kind=parsed.source,
+                    encrypted_source=self._encrypt_file_host_source(url, password),
+                    destination=destination,
+                    destination_id=binding["id"],
+                    name=safe_name(filename) if filename else f"{label} import",
+                    file_host_total_files=0,
+                    file_host_completed_files=0,
+                    file_host_skipped_files=0,
+                    file_host_failed_files=0,
+                    file_host_errors=[],
+                    file_host_completed_keys=[],
+                    staging_directory=str(self.cache_dir / "file-hosts" / "pending"),
+                    staging_size=0,
+                    staging_written=0,
+                ),
+            )
+            record.context["staging_directory"] = str(
+                self.cache_dir / "file-hosts" / record.id
+            )
+            await self.registry.persist(record)
+            self.registry.spawn(record.id, self._file_host_pipeline)
+            return record
         record = await self.registry.create(
             "checking_source",
             context=dict(
@@ -897,6 +1014,294 @@ class TransferManager:
             if record.status in {TransferStatus.COMPLETED, TransferStatus.CANCELLED}:
                 shutil.rmtree(download_dir, ignore_errors=True)
 
+    async def _ensure_import_folder(
+        self, destination: str, folders: tuple[str, ...]
+    ) -> str:
+        path = destination
+        for folder in folders:
+            existing = await asyncio.to_thread(self.store.list_directory, path)
+            match = next(
+                (
+                    row
+                    for row in existing.values()
+                    if row.get("type") == "folder"
+                    and str(row.get("name") or "").casefold() == folder.casefold()
+                ),
+                None,
+            )
+            if match is not None:
+                folder_id = str(match["id"])
+            else:
+                created = await asyncio.to_thread(
+                    self.store.create_folder, path, folder
+                )
+                folder_id = str(created["id"])
+            path = (
+                path.rstrip("/") + "/" + folder_id if path != "/" else "/" + folder_id
+            )
+        return path
+
+    async def _reserve_file_host_staging(
+        self, record: TransferRecord, size: int
+    ) -> None:
+        while True:
+            if record.cancel_event.is_set():
+                raise TransferCancelled("Transfer cancelled")
+            try:
+                check_staging(self.settings, self, size, exclude=record.id)
+                break
+            except StorageUnavailable:
+                record.context["download_mode"] = "waiting_storage"
+                await self._file_host_wait(1.0, record.cancel_event)
+        record.context.update(staging_size=size, staging_written=0)
+        record.context.pop("download_mode", None)
+        await self.registry.persist(record)
+
+    async def _file_host_pipeline(self, record: TransferRecord) -> None:
+        staging_dir = Path(
+            record.context.get("staging_directory")
+            or self.cache_dir / "file-hosts" / record.id
+        )
+        completed_keys = {
+            str(key) for key in record.context.get("file_host_completed_keys") or []
+        }
+        errors: list[dict[str, str]] = []
+        completed = len(completed_keys)
+        skipped = 0
+        failed = 0
+        downloaded_bytes = 0
+        total_bytes = 0
+        manifest: HostManifest | None = None
+
+        def sync_context() -> None:
+            record.context.update(
+                file_host_total_files=len(manifest.files) if manifest else 0,
+                file_host_completed_files=completed,
+                file_host_skipped_files=skipped,
+                file_host_failed_files=failed,
+                file_host_errors=errors[-50:],
+                file_host_completed_keys=sorted(completed_keys),
+                staging_size=0,
+                staging_written=0,
+            )
+
+        try:
+            if record.cancel_event.is_set():
+                raise TransferCancelled("Transfer cancelled")
+            destination = await self._check_destination_or_cancel(
+                record, str(record.context.get("destination") or "/")
+            )
+            if record.cancel_event.is_set():
+                raise TransferCancelled("Transfer destination is unavailable")
+            if self._check_upload_allowed is not None:
+                self._check_upload_allowed()
+            await self.registry.update(
+                record.id, status=TransferStatus.RUNNING, phase="checking_source"
+            )
+            url, password = self._decrypt_file_host_source(record)
+            parsed = parse_link(url)
+            if parsed is None:
+                raise FileHostError("invalid_link", status=400)
+            manifest = await self._file_host_manifest(
+                parsed, password, record.cancel_event
+            )
+            errors.extend(manifest.errors)
+            skipped += len(manifest.errors)
+            total_bytes = manifest.total_size
+            record.context["name"] = manifest.name
+            sync_context()
+            await self.registry.update(
+                record.id, phase="downloading", current=0, total=total_bytes
+            )
+            for folders in manifest.folders:
+                await self._ensure_import_folder(destination, folders)
+            limit = await current_upload_limit(self.settings, self.pool)
+            await asyncio.to_thread(staging_dir.mkdir, parents=True, exist_ok=True)
+            for index, item in enumerate(manifest.files):
+                if record.cancel_event.is_set():
+                    raise TransferCancelled("Transfer cancelled")
+                if item.completion_key in completed_keys:
+                    downloaded_bytes += item.size
+                    continue
+                if item.size == 0:
+                    skipped += 1
+                    errors.append(
+                        {
+                            "name": item.name,
+                            "code": "unsupported",
+                            "detail": "Empty files cannot be uploaded to Telegram.",
+                        }
+                    )
+                    continue
+                if item.size > limit:
+                    failed += 1
+                    errors.append(
+                        {
+                            "name": item.name,
+                            "code": "too_large",
+                            "detail": "That file exceeds the TGDrive upload limit.",
+                        }
+                    )
+                    continue
+                staged = staging_dir / f"{index}.download"
+                try:
+                    dest = await self._ensure_import_folder(destination, item.folders)
+                    await self._reserve_file_host_staging(record, item.size)
+                    result = None
+                    for attempt in range(1, REMOTE_MAX_ATTEMPTS + 1):
+                        record.context["source_attempt"] = attempt
+                        await asyncio.to_thread(staged.unlink, missing_ok=True)
+
+                        async def progress(
+                            current: int,
+                            total: int | None,
+                            downloaded_bytes: int = downloaded_bytes,
+                        ) -> None:
+                            record.context["staging_written"] = current
+                            await self.registry.update(
+                                record.id,
+                                current=downloaded_bytes + current,
+                                total=max(total_bytes, downloaded_bytes + current),
+                                phase="downloading",
+                                checkpoint_progress=False,
+                            )
+
+                        try:
+                            result = await self.file_hosts.download_file(
+                                manifest.source,
+                                item,
+                                staging_dir,
+                                max_bytes=limit,
+                                cancel_event=record.cancel_event,
+                                progress=progress,
+                            )
+                            break
+                        except FileHostError as error:
+                            if not error.retryable or attempt == REMOTE_MAX_ATTEMPTS:
+                                raise
+                            record.context["source_retry_at"] = (
+                                time.time() + 2.0**attempt
+                            )
+                            await self.registry.update(
+                                record.id, phase="source_retry_wait", error=None
+                            )
+                            await self._file_host_wait(
+                                2.0**attempt, record.cancel_event
+                            )
+                            record.context.pop("source_retry_at", None)
+                            await self.registry.update(record.id, phase="downloading")
+                    assert result is not None
+                    downloaded_bytes += result.size
+                    child = await self.enqueue_upload(
+                        result.path,
+                        dest,
+                        result.filename,
+                        result.size,
+                        context_extra={"file_host_parent_id": record.id},
+                    )
+                    while not child.terminal:
+                        if record.cancel_event.is_set():
+                            await self.cancel_job(child.id)
+                            raise TransferCancelled("Transfer cancelled")
+                        await asyncio.sleep(0.25)
+                    if child.status is TransferStatus.COMPLETED:
+                        completed += 1
+                        completed_keys.add(item.completion_key)
+                    elif child.status is TransferStatus.CANCELLED:
+                        raise TransferCancelled("Transfer cancelled")
+                    else:
+                        failed += 1
+                        errors.append(
+                            {
+                                "name": item.name,
+                                "code": "upload_failed",
+                                "detail": child.error or "Upload failed.",
+                            }
+                        )
+                    await asyncio.to_thread(result.path.unlink, missing_ok=True)
+                except TransferCancelled:
+                    raise
+                except Exception as error:
+                    failed += 1
+                    if isinstance(error, FileHostError):
+                        errors.append(
+                            {
+                                "name": item.name,
+                                "code": error.code,
+                                "detail": str(error),
+                            }
+                        )
+                        record.context["file_host_error_code"] = error.code
+                    else:
+                        errors.append(
+                            {
+                                "name": item.name,
+                                "code": "provider",
+                                "detail": "The provider download failed. Retry later.",
+                            }
+                        )
+                    await asyncio.to_thread(staged.unlink, missing_ok=True)
+                finally:
+                    sync_context()
+                    await self.registry.update(
+                        record.id,
+                        current=downloaded_bytes,
+                        total=max(total_bytes, downloaded_bytes),
+                        phase="downloading",
+                        checkpoint_progress=False,
+                    )
+            sync_context()
+            if completed == 0 and (failed or skipped):
+                first = errors[0] if errors else {}
+                record.context["file_host_error_code"] = first.get("code", "provider")
+                await self.registry.update(
+                    record.id,
+                    status=TransferStatus.ERROR,
+                    phase="error",
+                    error=first.get("detail") or "File host import failed.",
+                )
+            else:
+                await self.registry.update(
+                    record.id,
+                    status=TransferStatus.COMPLETED,
+                    phase="completed",
+                    current=downloaded_bytes,
+                    total=max(total_bytes, downloaded_bytes),
+                    error=(
+                        "Import completed with skipped or failed items."
+                        if errors
+                        else None
+                    ),
+                )
+        except TransferCancelled, asyncio.CancelledError:
+            sync_context()
+            await self.registry.update(
+                record.id,
+                status=TransferStatus.CANCELLED,
+                phase="cancelled",
+                error="Transfer cancelled",
+            )
+        except Exception as error:
+            if isinstance(error, FileHostError):
+                detail, code = str(error), error.code
+            else:
+                detail, code = "File host import failed.", "provider"
+                logger.warning("File host import failed: %s", type(error).__name__)
+            errors.append(
+                {
+                    "name": str(record.context.get("name") or "Import"),
+                    "code": code,
+                    "detail": detail,
+                }
+            )
+            record.context["file_host_error_code"] = code
+            sync_context()
+            await self.registry.update(
+                record.id, status=TransferStatus.ERROR, phase="error", error=detail
+            )
+        finally:
+            await asyncio.to_thread(shutil.rmtree, staging_dir, ignore_errors=True)
+
     @_journalled
     async def enqueue_upload(
         self,
@@ -926,6 +1331,8 @@ class TransferManager:
         # Only parent linkage is accepted from internal importers.
         if context_extra and context_extra.get("google_parent_id"):
             context["google_parent_id"] = str(context_extra["google_parent_id"])
+        if context_extra and context_extra.get("file_host_parent_id"):
+            context["file_host_parent_id"] = str(context_extra["file_host_parent_id"])
         record = await self.registry.create(
             "queued", total=size, transfer_id=transfer_id, context=context
         )
@@ -990,7 +1397,15 @@ class TransferManager:
             if row.status is TransferStatus.ERROR
             and row.context.get("restart_retryable") is True
             and row.context.get("kind")
-            in {"upload", "remote", "torrent", "delete", "archive", "extract"}
+            in {
+                "upload",
+                "remote",
+                "torrent",
+                "delete",
+                "archive",
+                "extract",
+                "file_host",
+            }
             and not row.context.get("cancel_requested")
         ]
         if (
@@ -1078,6 +1493,21 @@ class TransferManager:
                 self.cache_dir / "google-drive" / record.id,
                 ignore_errors=True,
             )
+        if (
+            record.context.get("kind") == "file_host"
+            and record.status is TransferStatus.CANCELLED
+        ):
+            for child in list(self.registry.list()):
+                if (
+                    child.context.get("file_host_parent_id") == record.id
+                    and not child.terminal
+                ):
+                    await self.cancel_job(child.id)
+            await asyncio.to_thread(
+                shutil.rmtree,
+                self.cache_dir / "file-hosts" / record.id,
+                ignore_errors=True,
+            )
         return record
 
     @_journalled
@@ -1093,6 +1523,9 @@ class TransferManager:
 
     async def _resume(self, record: TransferRecord) -> None:
         context = record.context
+        if context.get("kind") == "file_host":
+            self.registry.spawn(record.id, self._file_host_pipeline)
+            return
         if context.get("kind") == "google_drive":
             pipeline = getattr(self, "_google_import_pipeline", None)
             if pipeline is None:

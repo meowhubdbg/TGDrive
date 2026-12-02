@@ -328,6 +328,9 @@ def test_upload_remote_and_transfer_progress_endpoints(
         "file_name": "remote.bin",
         "file_size": 12,
         "content_type": "application/octet-stream",
+        "source": "remote",
+        "kind": "file",
+        "file_count": 1,
     }
     started = client.post(
         "/api/startFileDownloadFromUrl",

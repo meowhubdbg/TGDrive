@@ -387,6 +387,23 @@ destination must be globally routable. Shared/CGNAT addresses (`100.64.0.0/10`),
 IPv6 site-local addresses and IPv4-mapped versions of blocked addresses are
 rejected alongside private, loopback, link-local, multicast and reserved ranges.
 
+Public MediaFire and MEGA share links use the same routes and pipeline. The
+pasted URL is never fetched: it is parsed to a provider handle/key and every
+request is rebuilt against a pinned provider host (MediaFire API/download
+pages and its `download<N>` CDN hosts; the MEGA API host and its storage
+hosts), then sent through the same SSRF, redirect, scheduler, staging and
+size policies. Metadata responses are capped at 8 MiB. MediaFire folders are
+bounded to 1,000 files and 32 levels; MEGA folders to 10,000 items and 64
+levels. Per-file upload and staging limits apply as for direct URLs; a folder
+total may exceed the per-file limit. MEGA content is decrypted while
+streaming (AES-CTR) and verified against its chained MAC; MediaFire content
+is verified against the provider SHA-256 when one is published. Signed
+provider download links are resolved just before use and never stored or
+logged. A MEGA link contains its decryption key, so the job record stores
+the source link and any password only as AES-GCM ciphertext keyed by the
+session secret; snapshots, history and logs expose neither. Restricted demo
+sessions cannot inspect or start MediaFire/MEGA imports.
+
 </details>
 
 ### Deployment variables outside application Settings
@@ -1650,8 +1667,8 @@ All these POST routes are owner-only.
 
 | Route | JSON body | Result |
 | --- | --- | --- |
-| `/api/getFileInfoFromUrl` | `{"url":"https://example.org/file.bin"}` | status/data with file_name, file_size, content_type; size -1 means unknown. |
-| `/api/startFileDownloadFromUrl` | `{"url":"https://example.org/file.bin","path":"/","filename":null,"singleThreaded":false,"client_request_id":"<unique-safe-id>"}` | status/id. |
+| `/api/getFileInfoFromUrl` | `{"url":"https://example.org/file.bin"}` | status/data with file_name, file_size, content_type, source, kind, file_count; size -1 means unknown. MediaFire/MEGA links also accept an optional `password`. |
+| `/api/startFileDownloadFromUrl` | `{"url":"https://example.org/file.bin","path":"/","filename":null,"singleThreaded":false,"client_request_id":"<unique-safe-id>"}` | status/id. MediaFire/MEGA links also accept an optional `password`; `filename` then names the imported file/folder. |
 | `/api/getTransferByRequest` | `{"client_request_id":"..."}` | status/id/data compatibility start snapshot. |
 | `/api/getTransferProgress` | `{"id":"<job-id>"}` | status/data base job snapshot. |
 | `/api/cancelUpload` | Either id or client_request_id, never both. | status/id/data cancellation snapshot. |

@@ -74,12 +74,15 @@ class FakeTransfers:
         await upload.close()
         return record
 
-    async def inspect_remote(self, url: str):
+    async def inspect_remote(self, url: str, password=None):
         return SimpleNamespace(
             filename="remote.bin",
             size=12,
             content_type="application/octet-stream",
             url=url,
+            source="remote",
+            kind="file",
+            file_count=1,
         )
 
     async def start_remote(
@@ -89,6 +92,7 @@ class FakeTransfers:
         destination: str,
         filename: str | None,
         single_threaded: bool = False,
+        password=None,
     ):
         self.remote_requests.append((url, destination, filename))
         self.remote_modes.append(single_threaded)

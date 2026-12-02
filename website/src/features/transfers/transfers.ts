@@ -306,6 +306,46 @@ export function canCancelTransfer(item: Transfer): boolean {
         !["completed", "cancelled"].includes(item.state)
     );
 }
+export function fileHostErrorMessage(code: string | null | undefined): string {
+    switch (code) {
+        case "invalid_link":
+            return t("That MediaFire or MEGA link is not valid.");
+        case "missing_key":
+            return t(
+                "That MEGA link has no decryption key. Paste the full link, including the part after the # sign.",
+            );
+        case "password_required":
+            return t("That link is protected by a password.");
+        case "wrong_password":
+            return t("That password does not unlock this link.");
+        case "password_protected":
+            return t(
+                "Password-protected MediaFire links cannot be imported. Use a public link without a password.",
+            );
+        case "not_found":
+            return t("That link was not found, or the file was deleted.");
+        case "private":
+            return t("That content is private or is not publicly accessible.");
+        case "quota":
+            return t(
+                "The provider download quota is exhausted. Wait and retry later.",
+            );
+        case "too_many_items":
+            return t("That folder has too many items to import at once.");
+        case "too_deep":
+            return t("That folder is nested too deeply to import.");
+        case "integrity":
+            return t("The downloaded file did not pass its integrity check.");
+        case "too_large":
+            return t("That file exceeds the TGDrive upload limit.");
+        case "unsupported":
+            return t("That link type is not supported for import.");
+        case "unavailable":
+            return t("The provider is unavailable right now. Retry later.");
+        default:
+            return t("The provider returned an unexpected response. Retry later.");
+    }
+}
 export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
     const state: TransferState =
         job.status === "completed"
@@ -431,6 +471,33 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
                     t(" files");
         }
     }
+    if (job.kind === "file_host" || job.source === "mediafire" || job.source === "mega") {
+        const sourceName = job.source === "mediafire" ? "MediaFire" : "MEGA";
+        const counts = job.file_host_files;
+        const summary = counts
+            ? " · " +
+              t("{completed} imported · {skipped} skipped · {failed} failed", {
+                  completed: counts.completed,
+                  skipped: counts.skipped,
+                  failed: counts.failed,
+              })
+            : "";
+        if (state === "error")
+            phase = t("Import from {source} failed", { source: sourceName }) + summary;
+        else if (state === "completed")
+            phase = t("Imported from {source}", { source: sourceName }) + summary;
+        else if (state === "uploading") {
+            phase =
+                job.phase === "checking_source"
+                    ? t("Checking {source}…", { source: sourceName })
+                    : job.phase === "source_retry_wait"
+                      ? t("Source interrupted · retrying automatically")
+                      : t("Importing from {source}", { source: sourceName });
+            if (counts && counts.total > 1)
+                phase +=
+                    " · " + counts.completed + "/" + counts.total + t(" files");
+        }
+    }
     if (
         state === "uploading" &&
         (previousKind === "torrent" || job.kind === "torrent")
@@ -475,6 +542,9 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         phase,
         ...(job.kind === "torrent" ||
         job.kind === "google_drive" ||
+        job.kind === "file_host" ||
+        job.source === "mediafire" ||
+        job.source === "mega" ||
         previousKind === "torrent" ||
         isArchiveTransfer(job)
             ? {
@@ -500,7 +570,12 @@ export function fromJob(job: Job, previousKind?: string): Partial<Transfer> {
         current: job.current ?? 0,
         total: job.total ?? 0,
         error:
-            job.kind === "google_drive" && job.error
+            (job.kind === "file_host" ||
+                job.source === "mediafire" ||
+                job.source === "mega") &&
+            job.error
+                ? fileHostErrorMessage(job.error_code)
+                : job.kind === "google_drive" && job.error
                 ? job.google_files
                     ? t(
                           "{completed} imported · {skipped} skipped · {failed} failed",
@@ -582,6 +657,8 @@ export class TransferManager {
             singleThreaded: boolean;
             requestId: string;
             kind: "remote" | "torrent";
+            password?: string;
+            filename?: string;
         }
     >();
     private remoteSubmitting = new Set<string>();
@@ -1259,6 +1336,7 @@ export class TransferManager {
         singleThreaded: boolean,
         requestId: string,
         kind: "remote" | "torrent" = "remote",
+        options: { password?: string; displayName?: string } = {},
     ): string {
         url = url.trim();
         let parsed: URL;
@@ -1293,10 +1371,12 @@ export class TransferManager {
                 t("Finish or cancel an existing transfer before adding more."),
             );
         const key = crypto.randomUUID();
-        let name = magnet
-            ? parsed.searchParams.get("dn") || t("Torrent import")
-            : parsed.pathname.split("/").at(-1) ||
-              (kind === "torrent" ? t("Torrent import") : t("URL import"));
+        let name =
+            options.displayName ||
+            (magnet
+                ? parsed.searchParams.get("dn") || t("Torrent import")
+                : parsed.pathname.split("/").at(-1) ||
+                  (kind === "torrent" ? t("Torrent import") : t("URL import")));
         try {
             name = decodeURIComponent(name);
         } catch {
@@ -1331,6 +1411,8 @@ export class TransferManager {
             singleThreaded,
             requestId,
             kind,
+            password: options.password,
+            filename: options.displayName,
         });
         this.publish();
         void this.submitRemote(key);
@@ -1410,6 +1492,8 @@ export class TransferManager {
                           pending.destination,
                           pending.singleThreaded,
                           pending.requestId,
+                          pending.password,
+                          pending.filename,
                       ),
             );
         } catch (error) {

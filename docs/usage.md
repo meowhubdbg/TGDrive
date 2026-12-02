@@ -374,9 +374,28 @@ Telegram originals separately requires an authorized account.
 
 ## Import from a URL
 
-Choose **New → Upload from URL** and paste a public HTTP(S) file URL.
-**Transfers** shows **Checking source…**, source downloading, then Telegram uploading.
-You can close the tab after submission while TGDrive runs.
+Choose **New → Upload from URL** and paste a public HTTP(S) file URL, or a
+public MediaFire or MEGA file/folder link. For MediaFire and MEGA, the dialog
+shows the source, name, size and type (and the file count for a folder)
+before you start. **Transfers** shows **Checking source…**, source
+downloading, then Telegram uploading. You can close the tab after submission
+while TGDrive runs; nothing is downloaded to your browser.
+
+MediaFire file links (`/file/…`, `/download/…`, `/view/…`, `/watch/…`) and
+folder links (`/folder/…`) are supported, including older key-only links.
+Folders keep their structure, up to 1,000 files and 32 levels deep; private
+or password-protected items inside a public folder are skipped and reported.
+Password-protected MediaFire links cannot be imported.
+
+MEGA file and folder links must include the decryption key after the `#`
+sign; a link without it cannot be read by anyone. Password-protected MEGA
+links ask for the password in the dialog. Folders keep their structure, up
+to 10,000 items and 64 levels deep. Files are decrypted on the server while
+streaming and verified before uploading. MEGA's download quota applies to
+your server's address; when it is exhausted the import stops with a clear
+message and can be retried later. Treat a MEGA link as a secret: anyone with
+the full link can read the file. TGDrive stores it encrypted in the job
+record and never shows it in Transfers, history or logs.
 
 By default, two imports receive at full speed. Others receive slowly or wait for
 a source connection/temporary disk. **Configuration → Transfer limits → URL

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RequestModel(BaseModel):
@@ -63,7 +63,12 @@ class TransferCancelRequest(RequestModel):
 
 
 class RemoteInspectRequest(RequestModel):
-    url: HttpUrl
+    # A plain string, not HttpUrl: MEGA keys and password links live in the
+    # fragment and must reach the parser byte-for-byte. The password may
+    # contain significant whitespace, so nothing is stripped here.
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=False)
+    url: str = Field(min_length=1, max_length=16384)
+    password: str | None = Field(default=None, max_length=512)
 
 
 class RemoteStartRequest(RemoteInspectRequest):

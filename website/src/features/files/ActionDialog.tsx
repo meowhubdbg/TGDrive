@@ -13,8 +13,14 @@ import {
 } from "lucide-react";
 import { api, request, ApiError, errorMessage } from "../../shared/api";
 import { performanceApi } from "../performance/performanceApi";
-import { itemPath, formatTimestamp, type DriveItem } from "../../shared/types";
-import { transfers } from "../transfers/transfers";
+import {
+    itemPath,
+    formatBytes,
+    formatTimestamp,
+    type DriveItem,
+    type RemoteInspectInfo,
+} from "../../shared/types";
+import { fileHostErrorMessage, transfers } from "../transfers/transfers";
 import { Modal, ErrorNotice, Spinner } from "../../shared/components";
 import { embedUrl } from "../shares/embedLinks";
 import "./ActionDialog.css";
@@ -92,6 +98,12 @@ export default function ActionDialog({
         extension ? originalName.slice(0, -extension.length) : originalName,
     );
     const [url, setUrl] = useState("");
+    const [password, setPassword] = useState("");
+    const [inspectInfo, setInspectInfo] = useState<RemoteInspectInfo | null>(
+        null,
+    );
+    const [inspectCode, setInspectCode] = useState("");
+    const [inspecting, setInspecting] = useState(false);
     const [compat, setCompat] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -103,6 +115,61 @@ export default function ActionDialog({
     const [requestId, setRequestId] = useState(() =>
         crypto.randomUUID().replaceAll("-", "_"),
     );
+    const fileHostSource = (() => {
+        if (dialog.type !== "url") return null;
+        try {
+            const host = new URL(url.trim()).hostname.toLowerCase();
+            const mf = "media" + "fire.com";
+            const mg = "me" + "ga";
+            if (host === mf || host === "www." + mf) return "MediaFire";
+            if (
+                host === mg + ".nz" ||
+                host === "www." + mg + ".nz" ||
+                host === mg + ".io" ||
+                host === "www." + mg + ".io"
+            )
+                return "MEGA";
+        } catch {
+            return null;
+        }
+        return null;
+    })();
+    const passwordLink = url.includes("#P!");
+    useEffect(() => {
+        if (!fileHostSource) {
+            setInspectInfo(null);
+            setInspectCode("");
+            setInspecting(false);
+            return;
+        }
+        let cancelled = false;
+        setInspecting(true);
+        const timer = setTimeout(() => {
+            void api
+                .inspectRemote(url.trim(), password || undefined)
+                .then((result) => {
+                    if (cancelled) return;
+                    setInspectInfo(result.data);
+                    setInspectCode("");
+                })
+                .catch((error: unknown) => {
+                    if (cancelled) return;
+                    setInspectInfo(null);
+                    setInspectCode(
+                        error instanceof ApiError && error.code
+                            ? error.code
+                            : "provider",
+                    );
+                })
+                .finally(() => {
+                    if (!cancelled) setInspecting(false);
+                });
+        }, 600);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [fileHostSource, url, password]);
     const close = () => {
         if (!busy) onClose();
     };
@@ -630,6 +697,11 @@ export default function ActionDialog({
                                 destination,
                                 compat,
                                 requestId,
+                                "remote",
+                                {
+                                    password: password || undefined,
+                                    displayName: inspectInfo?.file_name,
+                                },
                             );
                             onNotice(
                                 t(
@@ -687,13 +759,13 @@ export default function ActionDialog({
                                       "Paste a magnet link or a public .torrent URL. Every file is imported, with folders kept intact.",
                                   )
                                 : t(
-                                      "Import a direct HTTP or HTTPS file link. The server downloads it and uploads the original bytes to Telegram.",
+                                      "Import a direct HTTP or HTTPS file link, or a public MediaFire or MEGA link. The server downloads it and uploads the original bytes to Telegram.",
                                   )}
                         </p>
                         <label htmlFor="remote-url">
                             {isTorrent
                                 ? t("Magnet link or torrent URL")
-                                : t("Direct File URL")}
+                                : t("File link")}
                         </label>
                         <input
                             id="remote-url"
@@ -717,7 +789,57 @@ export default function ActionDialog({
                                 );
                             }}
                         />
-                        {isTorrent ? (
+                        {!isTorrent && fileHostSource && (
+                            <div className="muted" aria-live="polite">
+                                {inspecting ? (
+                                    <p>
+                                        <Spinner /> {t("Checking link…")}
+                                    </p>
+                                ) : inspectInfo ? (
+                                    <p>
+                                        <strong>{fileHostSource}</strong>
+                                        {" · "}
+                                        {inspectInfo.file_name}
+                                        {" · "}
+                                        {formatBytes(inspectInfo.file_size)}
+                                        {" · "}
+                                        {inspectInfo.kind === "folder"
+                                            ? t("Folder") +
+                                              " · " +
+                                              t("{count} files", {
+                                                  count:
+                                                      inspectInfo.file_count ??
+                                                      0,
+                                              })
+                                            : inspectInfo.content_type ||
+                                              t("File")}
+                                    </p>
+                                ) : inspectCode ? (
+                                    <p>{fileHostErrorMessage(inspectCode)}</p>
+                                ) : null}
+                            </div>
+                        )}
+                        {!isTorrent &&
+                            fileHostSource &&
+                            (passwordLink ||
+                                inspectCode === "password_required" ||
+                                inspectCode === "wrong_password") && (
+                                <>
+                                    <label htmlFor="remote-password">
+                                        {t("Password")}
+                                    </label>
+                                    <input
+                                        id="remote-password"
+                                        type="password"
+                                        autoComplete="off"
+                                        value={password}
+                                        onChange={(event) =>
+                                            setPassword(event.target.value)
+                                        }
+                                    />
+                                </>
+                            )}
+                        {isTorrent || fileHostSource ? (
                             <p id="torrent-import-hint" className="muted">
                                 {t(
                                     "Saves to the current folder. You can close this tab after the import starts; TGDrive must stay running.",
@@ -754,7 +876,14 @@ export default function ActionDialog({
                     >
                         {t("Cancel")}
                     </button>
-                    <button className="primary-button" disabled={busy}>
+                    <button
+                        className="primary-button"
+                        disabled={
+                            busy ||
+                            inspecting ||
+                            Boolean(fileHostSource && !inspectInfo)
+                        }
+                    >
                         {busy ? <Spinner /> : null}
                         {isFolder
                             ? t("Create Folder")

@@ -7,6 +7,7 @@ import type {
     ManagementUpdate,
     PublicConfig,
     PremiumChallenge,
+    RemoteInspectInfo,
     PremiumVerification,
     ServerStatus,
     SearchResults,
@@ -401,17 +402,26 @@ export const api = {
             "/api/v1/uploads/" + encodeURIComponent(id) + "/complete",
             {},
         ),
+    inspectRemote: (url: string, password?: string) =>
+        request<{ data: RemoteInspectInfo }>("/api/getFileInfoFromUrl", {
+            url,
+            ...(password ? { password } : {}),
+        }),
     remote: (
         url: string,
         path: string,
         singleThreaded: boolean,
         client_request_id: string,
+        password?: string,
+        filename?: string,
     ) =>
         request<{ id: string }>("/api/startFileDownloadFromUrl", {
             url,
             path,
             singleThreaded,
             client_request_id,
+            ...(password ? { password } : {}),
+            ...(filename ? { filename } : {}),
         }),
     torrent: (url: string, path: string, client_request_id: string) =>
         request<{ id: string }>("/api/startTorrentDownload", {

@@ -165,6 +165,9 @@ class RemoteFileInfo:
     size: int | None
     content_type: str | None
     etag: str | None
+    source: str = "remote"
+    kind: str = "file"
+    file_count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +387,224 @@ class RemoteClient:
                 return await self._inspect(url, cancel_event=cancel_event)
         except TimeoutError as error:
             raise RemoteTimeout("remote inspection timed out") from error
+
+    async def fetch_limited(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        body: bytes | None = None,
+        headers: Mapping[str, str] | None = None,
+        max_bytes: int = 2 * 1024 * 1024,
+        timeout_seconds: float = 60.0,
+        cancel_event: asyncio.Event | None = None,
+        allowed_url: Callable[[str], bool] | None = None,
+    ) -> tuple[int, Mapping[str, str], bytes, str]:
+        """Fetch a bounded metadata response through the SSRF policy.
+
+        Used by file-host resolvers for API/HTML metadata. Redirects are
+        followed manually and every hop is validated; ``allowed_url`` can
+        additionally pin the request to expected provider hosts. The caller
+        owns status handling, so HTTP errors are returned, not raised.
+        """
+        if max_bytes <= 0:
+            raise ValueError("max_bytes must be positive")
+        response = None
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                response, final_url = await self._request_following_redirects(
+                    url,
+                    method=method,
+                    body=body,
+                    headers=dict(headers or {}),
+                    cancel_event=cancel_event,
+                    allowed_url=allowed_url,
+                )
+                self._require_identity_encoding(response.headers)
+                declared = self._declared_size(response.status, response.headers)
+                if declared is not None and declared > max_bytes:
+                    raise RemoteProtocolError("metadata response is too large")
+                chunks: list[bytes] = []
+                received = 0
+                while True:
+                    chunk = await self._cancelable(
+                        response.content.read(min(self.chunk_size, 256 * 1024)),
+                        cancel_event,
+                    )
+                    if not chunk:
+                        break
+                    received += len(chunk)
+                    if received > max_bytes:
+                        raise RemoteProtocolError("metadata response is too large")
+                    chunks.append(chunk)
+                return (
+                    response.status,
+                    response.headers,
+                    b"".join(chunks),
+                    final_url,
+                )
+        except TimeoutError as error:
+            raise RemoteTimeout("remote metadata request timed out") from error
+        finally:
+            await self._release_response(response)
+
+    async def stream_to_file(
+        self,
+        url: str,
+        output_dir: str | Path,
+        *,
+        filename: str,
+        expected_size: int | None = None,
+        max_bytes: int | None = None,
+        headers: Mapping[str, str] | None = None,
+        cancel_event: asyncio.Event | None = None,
+        progress: ProgressCallback | None = None,
+        allowed_url: Callable[[str], bool] | None = None,
+        transform: Any | None = None,
+    ) -> DownloadResult:
+        """Stream one provider download to staging without loading it in RAM.
+
+        Shares the URL-download scheduler, redirect/SSRF validation, size and
+        free-disk enforcement with regular remote imports. ``transform`` may
+        decrypt/hash each chunk (``update(chunk) -> bytes``) and verify the
+        result in ``finalize()`` before the file is published. A single
+        attempt is made; callers re-resolve provider links between retries.
+        """
+        limit = self.max_bytes if max_bytes is None else max_bytes
+        if expected_size is not None:
+            self._enforce_size(expected_size, limit)
+        try:
+            async with asyncio.timeout(self.timeouts.total):
+                async with self.scheduler.admit(
+                    lambda wait: self._cancelable(wait, cancel_event),
+                    None,
+                    None,
+                ) as ticket:
+                    token = self._download_ticket.set(ticket)
+                    try:
+                        return await self._stream_to_file(
+                            url,
+                            Path(output_dir),
+                            filename=filename,
+                            expected_size=expected_size,
+                            limit=limit,
+                            headers=headers,
+                            cancel_event=cancel_event,
+                            progress=progress,
+                            allowed_url=allowed_url,
+                            transform=transform,
+                        )
+                    finally:
+                        self._download_ticket.reset(token)
+        except TimeoutError as error:
+            raise RemoteTimeout("remote download timed out") from error
+
+    async def _stream_to_file(
+        self,
+        url: str,
+        output_dir: Path,
+        *,
+        filename: str,
+        expected_size: int | None,
+        limit: int,
+        headers: Mapping[str, str] | None,
+        cancel_event: asyncio.Event | None,
+        progress: ProgressCallback | None,
+        allowed_url: Callable[[str], bool] | None,
+        transform: Any | None,
+    ) -> DownloadResult:
+        response = None
+        temp_path: Path | None = None
+        temp_file: Any = None
+        final_url = url
+        try:
+            request_headers = {"Accept-Encoding": "identity", **dict(headers or {})}
+            response, final_url = await self._request_following_redirects(
+                url,
+                headers=request_headers,
+                cancel_event=cancel_event,
+                allowed_url=allowed_url,
+            )
+            if response.status != 200:
+                raise RemoteHTTPError(
+                    response.status,
+                    final_url,
+                    retry_after=self._header(response.headers, "Retry-After"),
+                )
+            self._require_identity_encoding(response.headers)
+            declared_size = self._declared_size(response.status, response.headers)
+            self._enforce_size(declared_size, limit)
+            if (
+                expected_size is not None
+                and declared_size is not None
+                and declared_size != expected_size
+            ):
+                raise RemoteProtocolError(
+                    "provider download size does not match its metadata"
+                )
+            content_type = self._header(response.headers, "Content-Type")
+            chosen_name = safe_filename(None, filename, content_type)
+            output_dir = await asyncio.to_thread(self._prepare_output_dir, output_dir)
+            final_path = output_dir / chosen_name
+            temp_file = tempfile.NamedTemporaryFile(  # noqa: SIM115
+                mode="wb",
+                prefix=f".{chosen_name}.",
+                suffix=".part",
+                dir=output_dir,
+                delete=False,
+            )
+            temp_path = Path(temp_file.name)
+            downloaded = 0
+            await self._report_progress(progress, 0, expected_size)
+            while True:
+                chunk = await self._read_chunk(response.content, cancel_event)
+                if not chunk:
+                    break
+                downloaded += len(chunk)
+                self._enforce_size(downloaded, limit)
+                if expected_size is not None and downloaded > expected_size:
+                    raise RemoteProtocolError(
+                        "provider download is larger than its metadata"
+                    )
+                output = transform.update(chunk) if transform is not None else chunk
+                if output:
+                    await self._disk_io(
+                        self._write_chunk, temp_file, output, output_dir
+                    )
+                await self._report_progress(progress, downloaded, expected_size)
+            if expected_size is not None and downloaded != expected_size:
+                raise RemoteIncompleteResponse(
+                    f"provider stream ended at {downloaded} of {expected_size} bytes"
+                )
+            if declared_size is not None and downloaded != declared_size:
+                raise RemoteIncompleteResponse(
+                    f"provider stream ended at {downloaded} of {declared_size} bytes"
+                )
+            if transform is not None:
+                transform.finalize()
+            await self._disk_io(temp_file.flush)
+            await self._disk_io(os.fsync, temp_file.fileno())
+            temp_file.close()
+            temp_file = None
+            await self._disk_io(
+                self._publish_temp, temp_path, final_path, overwrite=True
+            )
+            temp_path = None
+            return DownloadResult(
+                path=final_path,
+                url=final_url,
+                filename=chosen_name,
+                size=downloaded,
+                content_type=(content_type.split(";", 1)[0] if content_type else None),
+            )
+        except BaseException:
+            if temp_file is not None:
+                temp_file.close()
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+            raise
+        finally:
+            await self._release_response(response)
 
     async def download(
         self,
@@ -663,21 +884,29 @@ class RemoteClient:
         *,
         headers: Mapping[str, str],
         cancel_event: asyncio.Event | None,
+        method: str = "GET",
+        body: bytes | None = None,
+        allowed_url: Callable[[str], bool] | None = None,
     ) -> tuple[Any, str]:
         current = url
+        current_method = method.upper()
+        current_body = body
         session = await self._get_session()
 
         for redirect_count in range(self.max_redirects + 1):
             self._raise_if_cancelled(cancel_event)
             current = await self._cancelable(self._validate_url(current), cancel_event)
+            if allowed_url is not None and not allowed_url(current):
+                raise UnsafeRemoteURL("remote URL host is not allowed for this source")
+            request_kwargs: dict[str, Any] = {
+                "headers": dict(headers),
+                "allow_redirects": False,
+                "timeout": self.timeouts.to_aiohttp(),
+            }
+            if current_body is not None:
+                request_kwargs["data"] = current_body
             response = await self._cancelable(
-                session.request(
-                    "GET",
-                    current,
-                    headers=dict(headers),
-                    allow_redirects=False,
-                    timeout=self.timeouts.to_aiohttp(),
-                ),
+                session.request(current_method, current, **request_kwargs),
                 cancel_event,
                 cleanup=self._release_response,
             )
@@ -685,6 +914,7 @@ class RemoteClient:
                 return response, current
 
             location = self._header(response.headers, "Location")
+            status = response.status
             await self._release_response(response)
             if not location:
                 raise RemoteProtocolError("redirect response omitted Location")
@@ -692,6 +922,9 @@ class RemoteClient:
                 raise TooManyRedirects(
                     f"remote exceeded {self.max_redirects} redirect(s)"
                 )
+            if status == 303 or (status in {301, 302} and current_method == "POST"):
+                current_method = "GET"
+                current_body = None
             current = urljoin(current, location)
 
         raise AssertionError("redirect loop exhausted unexpectedly")

@@ -277,7 +277,7 @@ class FixtureTransfers:
         (await self.registry.retry(job_id))
         return await self.start_deletion(record.context["path"])
 
-    async def inspect_remote(self, url: str) -> RemoteFileInfo:
+    async def inspect_remote(self, url: str, password=None) -> RemoteFileInfo:
         await asyncio.sleep(0.05)
         return RemoteFileInfo(
             url=url,
@@ -288,7 +288,7 @@ class FixtureTransfers:
         )
 
     async def start_remote(
-        self, *, url: str, destination: str, filename: str | None
+        self, *, url: str, destination: str, filename: str | None, **_kwargs
     ) -> TransferRecord:
         self.store.get_directory(destination)
         record = await self.registry.create("downloading", total=12)

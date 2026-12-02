@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import time
@@ -78,6 +79,7 @@ from tgdrive.telegram.client_pool import (
     current_upload_limit,
 )
 from tgdrive.telegram.connection_errors import TelegramConnectionError
+from tgdrive.transfers.file_hosts import FileHostError, parse_link
 from tgdrive.transfers.manager import (
     BackupPending,
     TransferCancelled,
@@ -529,6 +531,15 @@ def create_app(
 
     @app.exception_handler(RemoteError)
     async def remote_error_handler(_request: Request, exc: RemoteError) -> JSONResponse:
+        if isinstance(exc, FileHostError):
+            return JSONResponse(
+                status_code=exc.status,
+                content={
+                    "status": str(exc),
+                    "detail": str(exc),
+                    "code": exc.code,
+                },
+            )
         if isinstance(exc, RemoteTooLarge):
             code = 413
         elif isinstance(exc, UnsafeRemoteURL):
@@ -912,19 +923,39 @@ def create_app(
             bind_created(record)
         return JSONResponse({"status": "ok", "id": record.id})
 
+    def _block_demo_file_host(request: Request, url: str) -> None:
+        # File-host imports are writes; the public demo is read-only.
+        try:
+            parsed = parse_link(url)
+        except FileHostError:
+            parsed = True  # provider host with an unusable link
+        if parsed is not None and is_demo_restricted(request):
+            from tgdrive.settings.managed_settings import SettingsProblem
+
+            raise SettingsProblem(
+                "Configuration and management are read-only in the public demo.",
+                code="DEMO_MODE_READ_ONLY",
+                status=403,
+            )
+
     @app.post("/api/getFileInfoFromUrl")
     async def inspect_remote(
         payload: RemoteInspectRequest,
         request: Request,
         _admin: Admin,
     ) -> dict[str, Any]:
-        info = await _transfers(request).inspect_remote(str(payload.url))
+        url = payload.url.strip()
+        _block_demo_file_host(request, url)
+        info = await _transfers(request).inspect_remote(url, payload.password)
         return {
             "status": "ok",
             "data": {
                 "file_name": info.filename,
                 "file_size": info.size if info.size is not None else -1,
                 "content_type": info.content_type,
+                "source": info.source,
+                "kind": info.kind,
+                "file_count": info.file_count,
             },
         }
 
@@ -935,14 +966,21 @@ def create_app(
         _admin: Admin,
     ) -> dict[str, Any]:
         check_path(_store(request), payload.path)
+        url = payload.url.strip()
+        _block_demo_file_host(request, url)
         entry: TransferStart | None = None
         if payload.client_request_id:
+            # Hash the source: a MEGA link contains its decryption key and
+            # must not sit in the in-memory idempotency fingerprint.
+            fingerprint = hashlib.sha256(
+                url.encode() + b"\0" + (payload.password or "").encode()
+            ).hexdigest()
             entry, created = starts.claim(
                 payload.client_request_id,
                 (
                     "remote",
                     payload.path,
-                    str(payload.url),
+                    fingerprint,
                     payload.filename or "",
                     str(payload.single_threaded),
                 ),
@@ -955,10 +993,11 @@ def create_app(
             # Source DNS, headers and size admission belong to the cancellable
             # server job. Return its identity without waiting on an external host.
             record = await manager.start_remote(
-                url=str(payload.url),
+                url=url,
                 destination=payload.path,
                 filename=payload.filename,
                 single_threaded=payload.single_threaded,
+                password=payload.password,
             )
         except Exception as exc:
             if entry:

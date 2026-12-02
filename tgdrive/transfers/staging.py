@@ -37,7 +37,8 @@ def staging_usage(manager, *, receipts=None, exclude=None):
     owners = {
         job.id
         for job in jobs
-        if job.context.get("kind") in {"torrent", "extract", "google_drive"}
+        if job.context.get("kind")
+        in {"torrent", "extract", "google_drive", "file_host"}
     }
     for job in jobs:
         if job.id in seen or job.id == exclude:
@@ -48,6 +49,7 @@ def staging_usage(manager, *, receipts=None, exclude=None):
             context.get("torrent_parent_id") in owners
             or context.get("archive_parent_id") in owners
             or context.get("google_parent_id") in owners
+            or context.get("file_host_parent_id") in owners
         ):
             continue
         raw_path = context.get("local_path")
