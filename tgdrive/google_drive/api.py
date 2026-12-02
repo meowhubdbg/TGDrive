@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from tgdrive.google_drive.service import GoogleDriveError, GoogleDriveService
@@ -138,6 +138,57 @@ def register_google_drive_routes(
             headers["Content-Length"] = str(length)
         return StreamingResponse(
             body(),
+            media_type=mime
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream",
+            headers=headers,
+        )
+
+    @app.get("/api/v1/google-drive/files/{file_id}/preview", dependencies=admin)
+    async def preview(file_id: str, request: Request):
+        context = service.open_download(
+            file_id,
+            preview=True,
+            range_header=request.headers.get("range"),
+        )
+        response, filename, mime, item = await context.__aenter__()
+        if response.status == 416:
+            headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, no-store"}
+            content_range = response.headers.get("Content-Range")
+            if content_range:
+                headers["Content-Range"] = content_range
+            await context.__aexit__(None, None, None)
+            return Response(status_code=416, headers=headers)
+
+        async def body():
+            try:
+                async for chunk in response.iter_chunks():
+                    yield chunk
+            finally:
+                await context.__aexit__(None, None, None)
+
+        headers = {
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": (
+                "inline; filename*=UTF-8''" + quote(filename, safe="")
+            ),
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
+        }
+        content_range = response.headers.get("Content-Range")
+        if content_range:
+            headers["Content-Range"] = content_range
+        length = response.headers.get("Content-Length")
+        if length is None and response.status == 200 and not item.get(
+            "export_mime_type"
+        ):
+            length = item.get("size")
+        if length is not None:
+            headers["Content-Length"] = str(length)
+        return StreamingResponse(
+            body(),
+            status_code=response.status,
             media_type=mime
             or mimetypes.guess_type(filename)[0]
             or "application/octet-stream",

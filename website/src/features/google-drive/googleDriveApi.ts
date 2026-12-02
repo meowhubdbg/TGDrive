@@ -27,6 +27,7 @@ export interface GoogleDriveItem {
     export_mime_type: string | null;
     export_name: string | null;
     downloadable: boolean;
+    preview_kind: "image" | "video" | null;
     unsupported: boolean;
 }
 
@@ -118,6 +119,12 @@ export function googleDriveTypeKey(item: GoogleDriveItem): string {
 export function googleDriveDownloadUrl(fileId: string): string {
     return (
         "/api/v1/google-drive/files/" + encodeURIComponent(fileId) + "/download"
+    );
+}
+
+export function googleDrivePreviewUrl(fileId: string): string {
+    return (
+        "/api/v1/google-drive/files/" + encodeURIComponent(fileId) + "/preview"
     );
 }
 

@@ -49,9 +49,9 @@ def row(file_id, name, mime, size=None, **extra):
 
 
 class FakeStream:
-    def __init__(self, content=b"", status=200):
+    def __init__(self, content=b"", status=200, headers=None):
         self.status = status
-        self.headers = {"Content-Length": str(len(content))}
+        self.headers = headers or {"Content-Length": str(len(content))}
         self._content = content
 
     async def iter_chunks(self):
@@ -69,6 +69,8 @@ class FakeGoogleTransport:
             "folder1": row("folder1", "Photos", FOLDER),
             "folder2": row("folder2", "Nested", FOLDER),
             "file1": row("file1", "hello.txt", "text/plain", 5),
+            "image1": row("image1", "photo.jpg", "image/jpeg", 10),
+            "video1": row("video1", "clip.mp4", "video/mp4", 10),
             "file2": row("file2", "nested.bin", "application/octet-stream", 4),
             "doc1": row("doc1", "Report", DOC),
             "sheet1": row("sheet1", "Budget", SHEET),
@@ -99,6 +101,8 @@ class FakeGoogleTransport:
         }
         self.contents = {
             "file1": b"hello",
+            "image1": b"jpeg-bytes",
+            "video1": b"0123456789",
             "file2": b"data",
             "empty1": b"",
             "big1": b"x" * 9999,
@@ -157,7 +161,24 @@ class FakeGoogleTransport:
         if url.endswith("/export"):
             yield FakeStream(self.exports[file_id])
         else:
-            yield FakeStream(self.contents[file_id])
+            content = self.contents[file_id]
+            range_header = headers.get("Range")
+            if range_header:
+                match = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header)
+                assert match
+                start = int(match.group(1))
+                end = int(match.group(2)) if match.group(2) else len(content) - 1
+                sliced = content[start : end + 1]
+                yield FakeStream(
+                    sliced,
+                    status=206,
+                    headers={
+                        "Content-Length": str(len(sliced)),
+                        "Content-Range": f"bytes {start}-{end}/{len(content)}",
+                    },
+                )
+            else:
+                yield FakeStream(content)
 
     async def close(self):
         pass
@@ -356,6 +377,26 @@ async def test_download_regular_export_shortcut_and_folder_error(google):
     assert error.value.code == "GOOGLE_DRIVE_FOLDER_DOWNLOAD"
 
 
+async def test_preview_image_video_range_and_unsupported(google):
+    service, _runtime, _transport, _settings = google
+    await connect(service)
+    assert (await service.metadata("image1"))["preview_kind"] == "image"
+    assert (await service.metadata("video1"))["preview_kind"] == "video"
+    assert (await service.metadata("file1"))["preview_kind"] is None
+    async with service.open_download(
+        "video1", preview=True, range_header="bytes=2-5"
+    ) as (response, name, mime, _item):
+        assert response.status == 206
+        assert response.headers["Content-Range"] == "bytes 2-5/10"
+        assert name == "clip.mp4"
+        assert mime == "video/mp4"
+        assert b"".join([chunk async for chunk in response.iter_chunks()]) == b"2345"
+    with pytest.raises(GoogleDriveError) as error:
+        async with service.open_download("file1", preview=True):
+            pass
+    assert error.value.code == "GOOGLE_DRIVE_UNSUPPORTED"
+
+
 async def test_import_single_file_through_upload_pipeline(google):
     service, runtime, _transport, _settings = google
     await connect(service)
@@ -476,6 +517,15 @@ def test_api_requires_owner_and_callback_uses_state(app_client):
     assert download.status_code == 200
     assert download.content == b"docx-bytes"
     assert "Report.docx" in download.headers["content-disposition"]
+    preview = client.get(
+        "/api/v1/google-drive/files/video1/preview",
+        headers={"Range": "bytes=2-5"},
+    )
+    assert preview.status_code == 206
+    assert preview.content == b"2345"
+    assert preview.headers["content-range"] == "bytes 2-5/10"
+    assert preview.headers["accept-ranges"] == "bytes"
+    assert preview.headers["content-disposition"].startswith("inline;")
 
     uploads = []
 

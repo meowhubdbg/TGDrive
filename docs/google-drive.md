@@ -78,6 +78,11 @@ again. The short-lived sign-in state is kept only in memory.
 
 - Open **Google Drive** in the main navigation. Folder navigation and
   **Load more** read live data from Google; nothing is copied by browsing.
+  Use **Open** on a folder to see the files inside it.
+- **Open** on an image or video previews it directly in TGDrive through the
+  server, without importing it first. Video playback supports seeking when
+  Google returns byte ranges; formats the browser cannot decode can still be
+  downloaded or imported.
 - **Download** streams a file through the TGDrive server to your browser.
   Folders cannot be downloaded directly; import the folder instead.
 - **Import to TGDrive** starts a background transfer. The destination is the

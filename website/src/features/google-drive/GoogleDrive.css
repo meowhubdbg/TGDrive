@@ -176,6 +176,24 @@
     justify-content: center;
     padding: 20px 0 4px;
 }
+.google-preview {
+    display: grid;
+    place-items: center;
+    min-height: 240px;
+    background: var(--surface-subtle);
+}
+.google-preview img,
+.google-preview video {
+    display: block;
+    width: 100%;
+    max-height: min(78dvh, 900px);
+    object-fit: contain;
+    background: #000;
+}
+.google-preview img {
+    width: auto;
+    max-width: 100%;
+}
 
 @media (max-width: 760px) {
     .google-redirect-row {

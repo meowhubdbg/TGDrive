@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ChevronRight,
     Download,
+    Eye,
     File,
     FileAudio,
     FileImage,
@@ -9,19 +10,21 @@ import {
     FileText,
     FileVideo,
     Folder,
+    FolderOpen,
     Import,
     Link2,
     Plug,
     Presentation,
     RefreshCw,
 } from "lucide-react";
-import { ErrorNotice, Spinner } from "../../shared/components";
+import { ErrorNotice, Modal, Spinner } from "../../shared/components";
 import { t, useLanguage } from "../../shared/i18n";
 import { formatBytes, formatDate } from "../../shared/types";
 import {
     googleDriveApi,
     googleDriveDownloadUrl,
     googleDriveErrorMessage,
+    googleDrivePreviewUrl,
     googleDriveTypeKey,
     type GoogleDriveItem,
     type GoogleDriveStatus,
@@ -83,6 +86,10 @@ export default function GoogleDriveView({
     const [importingId, setImportingId] = useState("");
     const [error, setError] = useState("");
     const [importStarted, setImportStarted] = useState(false);
+    const [previewItem, setPreviewItem] = useState<GoogleDriveItem | null>(
+        null,
+    );
+    const [previewError, setPreviewError] = useState(false);
     const [oauthResult] = useState(() =>
         typeof window === "undefined"
             ? ""
@@ -168,6 +175,11 @@ export default function GoogleDriveView({
         setItems([]);
         setNextPageToken(null);
         void loadFolder(next[next.length - 1].id);
+    };
+
+    const openPreview = (item: GoogleDriveItem) => {
+        setPreviewError(false);
+        setPreviewItem(item);
     };
 
     const importItem = async (item: GoogleDriveItem) => {
@@ -340,6 +352,16 @@ export default function GoogleDriveView({
                                                 >
                                                     {item.name}
                                                 </button>
+                                            ) : item.preview_kind ? (
+                                                <button
+                                                    type="button"
+                                                    className="google-folder-button"
+                                                    onClick={() =>
+                                                        openPreview(item)
+                                                    }
+                                                >
+                                                    {item.name}
+                                                </button>
                                             ) : (
                                                 <strong>{item.name}</strong>
                                             )}
@@ -384,6 +406,39 @@ export default function GoogleDriveView({
                                         </span>
                                     </span>
                                     <span className="google-file-actions">
+                                        {item.is_folder && (
+                                            <button
+                                                type="button"
+                                                className="text-button"
+                                                aria-label={
+                                                    t("Open") + " " + item.name
+                                                }
+                                                onClick={() =>
+                                                    openFolder(item)
+                                                }
+                                            >
+                                                <FolderOpen size={16} />
+                                                <span>{t("Open")}</span>
+                                            </button>
+                                        )}
+                                        {!item.is_folder &&
+                                            item.preview_kind && (
+                                                <button
+                                                    type="button"
+                                                    className="text-button"
+                                                    aria-label={
+                                                        t("Open") +
+                                                        " " +
+                                                        item.name
+                                                    }
+                                                    onClick={() =>
+                                                        openPreview(item)
+                                                    }
+                                                >
+                                                    <Eye size={16} />
+                                                    <span>{t("Open")}</span>
+                                                </button>
+                                            )}
                                         {!item.is_folder &&
                                             item.downloadable && (
                                                 <a
@@ -451,6 +506,51 @@ export default function GoogleDriveView({
                         </div>
                     )}
                 </>
+            )}
+            {previewItem && (
+                <Modal
+                    title={previewItem.name}
+                    wide
+                    onClose={() => setPreviewItem(null)}
+                >
+                    <div className="google-preview">
+                        {previewError ? (
+                            <div className="google-empty" role="alert">
+                                <p>
+                                    {t(
+                                        "This preview could not be loaded. Try Again.",
+                                    )}
+                                </p>
+                                <a
+                                    className="secondary-button"
+                                    href={googleDriveDownloadUrl(
+                                        previewItem.id,
+                                    )}
+                                    download
+                                >
+                                    <Download size={16} /> {t("Download")}
+                                </a>
+                            </div>
+                        ) : previewItem.preview_kind === "video" ? (
+                            <video
+                                key={previewItem.id}
+                                src={googleDrivePreviewUrl(previewItem.id)}
+                                controls
+                                autoPlay
+                                playsInline
+                                preload="metadata"
+                                onError={() => setPreviewError(true)}
+                            />
+                        ) : (
+                            <img
+                                key={previewItem.id}
+                                src={googleDrivePreviewUrl(previewItem.id)}
+                                alt={previewItem.name}
+                                onError={() => setPreviewError(true)}
+                            />
+                        )}
+                    </div>
+                </Modal>
             )}
         </div>
     );

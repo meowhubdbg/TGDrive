@@ -6,6 +6,7 @@ import { fromJob } from "../transfers/transfers";
 import {
     googleDriveDownloadUrl,
     googleDriveErrorMessage,
+    googleDrivePreviewUrl,
     googleDriveTypeKey,
     type GoogleDriveItem,
 } from "./googleDriveApi";
@@ -24,6 +25,7 @@ const item = (change: Partial<GoogleDriveItem> = {}): GoogleDriveItem => ({
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     export_name: "Report.docx",
     downloadable: true,
+    preview_kind: null,
     unsupported: false,
     ...change,
 });
@@ -71,9 +73,12 @@ describe("Google Drive frontend helpers", () => {
         ).toBe("Unsupported Google item");
     });
 
-    it("encodes download identifiers", () => {
+    it("encodes download and preview identifiers", () => {
         expect(googleDriveDownloadUrl("a/b?c")).toBe(
             "/api/v1/google-drive/files/a%2Fb%3Fc/download",
+        );
+        expect(googleDrivePreviewUrl("a/b?c")).toBe(
+            "/api/v1/google-drive/files/a%2Fb%3Fc/preview",
         );
     });
 

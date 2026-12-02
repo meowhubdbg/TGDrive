@@ -712,9 +712,10 @@ client secret and tokens are never returned.
 | `POST /api/v1/google-drive/connect` | `{}` | `authorization_url` for Google's fixed OAuth endpoint, with `drive.readonly`, offline access, consent prompt, state and PKCE S256. |
 | `GET /api/v1/google-drive/callback` | Google `code`/`state` or `error` query | `303` to `/?view=google-drive&google=connected` or `google=error`. |
 | `POST /api/v1/google-drive/disconnect` | `{}` | Status after best-effort token revocation; credentials are kept. |
-| `GET /api/v1/google-drive/files` | `folder_id=root`, optional `page_token`, `page_size=1..100` | Live `items` and `next_page_token`. Items carry ID, name, MIME type, nullable size, modified time, folder/shortcut flags, shortcut target, export name/MIME, downloadable and unsupported flags. |
+| `GET /api/v1/google-drive/files` | `folder_id=root`, optional `page_token`, `page_size=1..100` | Live `items` and `next_page_token`. Items carry ID, name, MIME type, nullable size, modified time, folder/shortcut flags, shortcut target, export name/MIME, downloadable, preview kind (`image`, `video`, or null) and unsupported flags. |
 | `GET /api/v1/google-drive/files/{file_id}` | None | One described live item. |
 | `GET /api/v1/google-drive/files/{file_id}/download` | None | Streamed attachment through the server. Google Docs/Sheets/Slides/Drawings export to `.docx`/`.xlsx`/`.pptx`/`.png`; folders and unsupported Google-native types fail. |
+| `GET /api/v1/google-drive/files/{file_id}/preview` | Optional single `Range: bytes=...` header | Inline image/video stream through the server for direct preview. Range requests are forwarded to Google and may return `206` with `Content-Range`; non-image/video items fail. |
 | `POST /api/v1/google-drive/import` | `file_id`, TGDrive internal `destination` path | `202` with the parent job ID and snapshot. |
 
 Import jobs have kind `google_drive`. Their snapshots include

@@ -218,6 +218,14 @@ def describe_file(row: dict[str, Any]) -> dict[str, Any]:
         not is_folder
         and (export or not effective_mime.startswith("application/vnd.google-apps."))
     )
+    preview_mime = export[0] if export else effective_mime
+    preview_kind = (
+        "image"
+        if downloadable and preview_mime.startswith("image/")
+        else "video"
+        if downloadable and preview_mime.startswith("video/")
+        else None
+    )
     return {
         "id": str(row.get("id") or ""),
         "name": name,
@@ -231,6 +239,7 @@ def describe_file(row: dict[str, Any]) -> dict[str, Any]:
         "export_mime_type": export[0] if export else None,
         "export_name": export[1] if export else None,
         "downloadable": downloadable,
+        "preview_kind": preview_kind,
         "unsupported": bool(not is_folder and not downloadable),
     }
 
@@ -782,25 +791,52 @@ class GoogleDriveService:
         )
 
     @asynccontextmanager
-    async def open_download(self, file_id: str):
+    async def open_download(
+        self,
+        file_id: str,
+        *,
+        preview: bool = False,
+        range_header: str | None = None,
+    ):
         item = await self._resolve(file_id)
+        if preview and not item.get("preview_kind"):
+            raise GoogleDriveError(
+                "That Google Drive item type cannot be previewed.",
+                code="GOOGLE_DRIVE_UNSUPPORTED",
+                status=400,
+            )
         url, params, filename, mime = await self._download_request(item)
+        # Forward only a single, well-formed byte range. Video seeking uses
+        # this; anything else is ignored rather than reflected to Google.
+        range_value = (
+            range_header
+            if range_header
+            and re.fullmatch(r"bytes=(?:\d+-\d*|-\d+)", range_header.strip())
+            else None
+        )
+        accepted = {200, 206, 416} if range_value else {200}
         async with self._lock:
             token = await self._access_token_locked()
+        headers = {"Authorization": f"Bearer {token}"}
+        if range_value:
+            headers["Range"] = range_value.strip()
         async with self.transport.stream(
-            url, headers={"Authorization": f"Bearer {token}"}, params=params
+            url, headers=headers, params=params
         ) as response:
             if response.status == 401:
                 async with self._lock:
                     token = await self._access_token_locked(force_refresh=True)
+                headers = {"Authorization": f"Bearer {token}"}
+                if range_value:
+                    headers["Range"] = range_value.strip()
                 async with self.transport.stream(
-                    url, headers={"Authorization": f"Bearer {token}"}, params=params
+                    url, headers=headers, params=params
                 ) as retry:
-                    if retry.status != 200:
+                    if retry.status not in accepted:
                         raise self._provider_error(retry.status)
                     yield retry, filename, mime, item
                 return
-            if response.status != 200:
+            if response.status not in accepted:
                 raise self._provider_error(response.status)
             yield response, filename, mime, item
 
