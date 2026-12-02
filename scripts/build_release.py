@@ -22,6 +22,7 @@ ROOT_FILES = (
     "Dockerfile",
     "LICENSE",
     "README.md",
+    "README.he.md",
     "compose.yaml",
     "compose.override.yaml",
     "compose.server.yaml",

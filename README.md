@@ -5,7 +5,7 @@ Run TGDrive on your computer or server to upload files and folders, stream media
 read documents and share links from your browser. Files live in your private
 Telegram channel; TGDrive adds the file browser and handles large-file splitting.
 
-**[Try the demo](#try-the-public-demo)** · **[Set up TGDrive](docs/setup.md)** · **[Explore screenshots and videos](docs/showcase.md)**
+**[Try the demo](#try-the-public-demo)** · **[Set up TGDrive](docs/setup.md)** · **[Explore screenshots and videos](docs/showcase.md)** · **[README בעברית](README.he.md)**
 
 [![TGDrive file browser with a current sample collection](docs/assets/drive-overview.jpg)](docs/showcase.md)
 
@@ -44,6 +44,69 @@ imports, ZIP jobs, extraction, video Continue, player settings and the recovery 
 Captured **28 October 2026**. The silent tour uses edited cuts; its recovery
 screen is a local demo. The phone viewport is emulated.
 [Gallery and video chapters](docs/showcase.md) · [Capture notes](docs/assets/README.md)
+
+## Google Drive
+
+TGDrive includes a live Google Drive file manager in the same design as its
+Telegram files: browse folders, search, sort, preview, download, rename, move,
+copy, create folders, upload files and folders, star, trash, restore,
+permanently delete, share in the regular link format, and import into TGDrive.
+Browsing and sharing do not copy anything; only **Import to TGDrive** copies
+into the Telegram-backed drive.
+
+The connection is optional and generic: every installer uses their own Google
+Cloud project and OAuth client. TGDrive does not ship a shared Google client
+secret.
+
+> **Warning: new connections request full Drive access**
+> (`https://www.googleapis.com/auth/drive`). That lets TGDrive create, edit,
+> move, trash and permanently delete files in the connected account when you
+> use those actions. Anyone who can sign in to TGDrive as the owner can use
+> them. Connect only an account and OAuth client you control.
+
+An older read-only connection keeps working for browsing, preview, download,
+import and sharing. Actions that change Google Drive ask you to reconnect and
+approve full access first.
+
+### Connect Google Drive
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create
+   or select a project.
+2. Open **APIs & Services → Library**, find **Google Drive API**, and enable it
+   in that project. Do not enable Drive Labels API; it is a different service.
+3. Open **APIs & Services → OAuth consent screen** and configure the app. If
+   Google asks for scopes, add the full Drive scope shown above. While the app
+   is in testing, add the Google account you will connect as a test user.
+4. Open **APIs & Services → Credentials → Create credentials → OAuth client
+   ID** and choose application type **Web application**.
+5. In TGDrive, open **Management → Connections → Google Drive** and copy the
+   **Authorized redirect URI** shown there. It has this form:
+
+   ```text
+   https://drive.example.com/api/v1/google-drive/callback
+   ```
+
+6. Add that exact value under **Authorized redirect URIs** in Google Cloud.
+   The scheme, host, port and path must match exactly.
+7. Create the client and copy its client ID and client secret. The full secret
+   is usually shown only once; never publish it in a fork.
+8. Back in TGDrive, paste the client ID and client secret, choose **Save
+   Changes**, then **Connect Google Drive** and approve access.
+
+TGDrive must be reachable at a public HTTPS address for Google sign-in;
+`http://localhost` and `http://127.0.0.1` also work for local testing. If the
+public address differs from the address the server sees, set `PUBLIC_URL` to
+the public origin.
+
+Sharing a Google file or folder uses the same dialog and link formats as a
+regular TGDrive share, with the Google item ID in place of the TGDrive node ID.
+It does not change Google permissions or make the item public in Google;
+recipients read through your TGDrive server until the link expires or is
+revoked. Google links are managed together with TGDrive links in **Shared
+Links**.
+
+Full guide, limits and troubleshooting: [docs/google-drive.md](docs/google-drive.md).
+Hebrew README: [README.he.md](README.he.md).
 
 ## Make it yours
 
