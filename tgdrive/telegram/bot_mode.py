@@ -11,14 +11,9 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
+import aiohttp
 from telethon import Button, functions, types, utils
-from telethon.errors import (
-    ChatAdminRequiredError,
-    ChatForwardsRestrictedError,
-    FloodWaitError,
-    RightForbiddenError,
-    RPCError,
-)
+from telethon.errors import ChatForwardsRestrictedError, FloodWaitError, RPCError
 
 from tgdrive.core.config import Settings
 from tgdrive.core.security import safe_name
@@ -44,6 +39,10 @@ class _ManagedBotProblem(RuntimeError):
     """A Hebrew, token-free explanation safe to send to the admin."""
 
 
+class _BotApiProblem(RuntimeError):
+    """A token-free Bot API failure description, safe to log."""
+
+
 _MEDIA_ATTRIBUTES = (
     "document",
     "video",
@@ -67,6 +66,7 @@ class BotMode:
         before_delete: Callable[[], Awaitable[None]] | None = None,
         folder_settings: BotSettings | None = None,
         add_storage_bot: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None,
+        bot_api_promote: Callable[[int], Awaitable[None]] | None = None,
     ) -> None:
         self.client = client
         self.settings = settings
@@ -75,6 +75,8 @@ class BotMode:
         self.before_delete = before_delete
         # Persists a verified storage bot (ConnectionManager.add_storage_bot).
         self.add_storage_bot = add_storage_bot
+        # Injectable for tests; defaults to the official Bot API promotion.
+        self._bot_api_promote = bot_api_promote or self._promote_via_bot_api
         self.active_imports = 0
         self._bot_batches: dict[int, ManagedBotBatch] = {}
         self._handled_managed_bots: set[int] = set()
@@ -218,7 +220,7 @@ class BotMode:
         await message.reply_text(
             f"אשר את יצירת {count} הבוטים, אחד־אחד. "
             "כל בוט שייווצר יתווסף אוטומטית לערוץ האחסון ויוגדר ב־TGDrive. "
-            "בסיום יהיה צורך בהפעלה מחדש של TGDrive כדי שייכנסו לעבודה.",
+            "אחרי הגדרה מוצלחת יהיה צורך בהפעלה מחדש של TGDrive כדי שייכנסו לעבודה.",
             reply_markup=buttons,
         )
 
@@ -284,9 +286,10 @@ class BotMode:
             text = f"{detail} ({batch.finished}/{batch.requested})"
             if batch.done:
                 text += (
-                    "\n" + f"סיום: {batch.completed} הוגדרו, {batch.failed} נכשלו. "
-                    "הפעל מחדש את TGDrive כדי שהבוטים החדשים ייכנסו לעבודה."
+                    "\n" + f"סיום: {batch.completed} הוגדרו, {batch.failed} נכשלו."
                 )
+                if batch.completed > batch.duplicates:
+                    text += " הפעל מחדש את TGDrive כדי שהבוטים החדשים ייכנסו לעבודה."
                 self._bot_batches.pop(owner_id, None)
         else:
             text = detail
@@ -310,7 +313,12 @@ class BotMode:
             exported = await native(
                 functions.bots.ExportBotTokenRequest(bot=input_user, revoke=False)
             )
-        except RPCError:
+        except RPCError as error:
+            logger.warning(
+                "Managed bot token export failed: %s: %s",
+                type(error).__name__,
+                error,
+            )
             raise _ManagedBotProblem(
                 "לא הצלחתי לקבל את פרטי הבוט החדש. ודא שמצב ניהול בוטים "
                 "מופעל לבוט הראשי ב־BotFather ונסה שוב."
@@ -322,7 +330,7 @@ class BotMode:
             or ":" not in token
         ):
             raise _ManagedBotProblem("טלגרם החזיר פרטי בוט לא תקינים, לא נשמר כלום.")
-        await self._promote_storage_bot(native, input_user)
+        await self._promote_storage_bot(native, input_user, bot_id)
         label = f"Storage bot {bot_id}"
         try:
             result = await self.add_storage_bot(label, token)
@@ -353,14 +361,55 @@ class BotMode:
         # The manager relationship may let Telegram resolve the bare id.
         return types.InputUser(user_id=bot_id, access_hash=0)
 
-    async def _promote_storage_bot(self, native: Any, input_user: Any) -> None:
+    async def _promote_via_bot_api(self, bot_id: int) -> None:
+        """Promote through the official Bot API, by numeric ids only.
+
+        MTProto EditAdmin needs a real access_hash for the brand-new bot,
+        which the manager may not have; promoteChatMember does not.
+        """
+        token = self.settings.main_bot_token_value
+        if not token:
+            raise _BotApiProblem("main bot token is not configured")
+        payload = {
+            "chat_id": self.settings.storage_channel,
+            "user_id": bot_id,
+            "can_post_messages": True,
+            "can_edit_messages": True,
+            "can_delete_messages": True,
+        }
+        try:
+            async with aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=30)
+            ) as session, session.post(
+                f"https://api.telegram.org/bot{token}/promoteChatMember",
+                json=payload,
+            ) as response:
+                data = await response.json(content_type=None)
+        except Exception as error:
+            # Never log the exception text: it can embed the request URL,
+            # which contains the main bot token.
+            raise _BotApiProblem(type(error).__name__) from None
+        if not isinstance(data, dict) or not data.get("ok"):
+            description = ""
+            if isinstance(data, dict):
+                description = str(data.get("description") or "")
+            raise _BotApiProblem(description or "promoteChatMember failed")
+
+    async def _promote_storage_bot(
+        self, native: Any, input_user: Any, bot_id: int
+    ) -> None:
         channel = self.settings.storage_channel
         try:
             peer = await native.get_input_entity(channel)
             result = await native(
                 functions.channels.GetFullChannelRequest(utils.get_input_channel(peer))
             )
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "Storage channel lookup failed: %s: %s",
+                type(error).__name__,
+                error,
+            )
             raise _ManagedBotProblem(
                 "הבוט הראשי לא מצליח לגשת לערוץ האחסון. ודא שהוא מנהל בערוץ "
                 "עם הרשאת הוספת מנהלים, ונסה ליצור בוט חדש."
@@ -382,6 +431,17 @@ class BotMode:
                 "הוסף אותו כמנהל בערוץ עם ההרשאה הזו ונסה ליצור בוט חדש. "
                 "הבוט לא נשמר."
             )
+        reasons: list[str] = []
+        try:
+            await self._bot_api_promote(bot_id)
+            return
+        except Exception as error:
+            reasons.append(str(error))
+            logger.warning(
+                "Bot API promotion of managed storage bot failed: %s: %s",
+                type(error).__name__,
+                error,
+            )
         try:
             await native(
                 functions.channels.EditAdminRequest(
@@ -395,16 +455,32 @@ class BotMode:
                     rank="TGDrive",
                 )
             )
-        except ChatAdminRequiredError, RightForbiddenError:
+            return
+        except RPCError as error:
+            reasons.append(str(error))
+            logger.warning(
+                "MTProto promotion of managed storage bot failed: %s: %s",
+                type(error).__name__,
+                error,
+            )
+        joined = " ".join(reasons).lower()
+        if any(
+            marker in joined
+            for marker in (
+                "not enough rights",
+                "chat_admin_required",
+                "right_forbidden",
+                "admin rights",
+            )
+        ) and "user" not in joined:
             raise _ManagedBotProblem(
                 "לבוט הראשי חסרה הרשאת הוספת מנהלים בערוץ האחסון. "
                 "הוסף אותו כמנהל בערוץ עם ההרשאה הזו ונסה ליצור בוט חדש. "
                 "הבוט לא נשמר."
-            ) from None
-        except RPCError:
-            raise _ManagedBotProblem(
-                "הוספת הבוט לערוץ האחסון נכשלה, והבוט לא נשמר. נסה ליצור בוט חדש."
-            ) from None
+            )
+        raise _ManagedBotProblem(
+            "הוספת הבוט לערוץ האחסון נכשלה, והבוט לא נשמר. נסה ליצור בוט חדש."
+        )
 
     async def _folder_query(self, _client: Client, message: Message) -> None:
         await message.reply_text(

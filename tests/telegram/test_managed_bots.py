@@ -42,8 +42,11 @@ def make_settings(tmp_path: Path) -> Settings:
 
 
 class FakeNative:
-    def __init__(self, *, add_admins: bool = True) -> None:
+    def __init__(
+        self, *, add_admins: bool = True, edit_admin_error: Exception | None = None
+    ) -> None:
         self.add_admins = add_admins
+        self.edit_admin_error = edit_admin_error
         self.requests: list[Any] = []
         self.sent: list[tuple[int, str]] = []
 
@@ -76,6 +79,8 @@ class FakeNative:
             )
             return SimpleNamespace(chats=[chat], full_chat=SimpleNamespace())
         if isinstance(request, functions.channels.EditAdminRequest):
+            if self.edit_admin_error is not None:
+                raise self.edit_admin_error
             return SimpleNamespace()
         raise AssertionError(f"unexpected request {request!r}")
 
@@ -90,8 +95,15 @@ class FakeMessage:
         self.replies.append((text, reply_markup))
 
 
-def make_mode(tmp_path: Path, native: FakeNative, add_storage_bot: Any) -> BotMode:
-    return BotMode(
+def make_mode(
+    tmp_path: Path,
+    native: FakeNative,
+    add_storage_bot: Any,
+    bot_api_promote: Any = None,
+) -> BotMode:
+    if bot_api_promote is None:
+        bot_api_promote = AsyncMock()
+    mode = BotMode(
         client=SimpleNamespace(native=native),
         settings=make_settings(tmp_path),
         store=SimpleNamespace(),
@@ -99,7 +111,10 @@ def make_mode(tmp_path: Path, native: FakeNative, add_storage_bot: Any) -> BotMo
             snapshot=AsyncMock(return_value={"folder_label": "/", "settings_url": ""})
         ),
         add_storage_bot=add_storage_bot,
+        bot_api_promote=bot_api_promote,
     )
+    mode.bot_api_promote = bot_api_promote
+    return mode
 
 
 @pytest.mark.parametrize(
@@ -194,10 +209,11 @@ async def test_managed_bot_success_promotes_saves_and_reports_progress(tmp_path)
         r for r in native.requests if isinstance(r, functions.channels.EditAdminRequest)
     ]
     assert [r.bot.user_id for r in exports] == [900001, 900002]
-    assert [r.user_id.user_id for r in promotions] == [900001, 900002]
-    for promotion in promotions:
-        rights = promotion.admin_rights
-        assert rights.post_messages and rights.edit_messages and rights.delete_messages
+    assert promotions == []
+    assert [call.args[0] for call in mode.bot_api_promote.await_args_list] == [
+        900001,
+        900002,
+    ]
     assert [token.split(":", 1)[0] for _label, token in saved] == ["900001", "900002"]
     assert "(1/2)" in native.sent[0][1]
     assert "(2/2)" in native.sent[1][1]
@@ -314,3 +330,87 @@ async def test_dispatch_admin_gate_and_managed_bot_handler():
     update = types.UpdateManagedBot(user_id=ADMIN, bot_id=900007, qts=1)
     await managed(update)
     handlers["_managed_bot"].assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_bot_api_promotion_failure_falls_back_to_mtproto(tmp_path, caplog):
+    from tgdrive.telegram.bot_mode import _BotApiProblem
+
+    native = FakeNative()
+    add_storage_bot = AsyncMock(return_value={"duplicate": False})
+    mode = make_mode(
+        tmp_path,
+        native,
+        add_storage_bot,
+        bot_api_promote=AsyncMock(
+            side_effect=_BotApiProblem("Bad Request: chat not found")
+        ),
+    )
+    await mode._add_bots(mode.client, FakeMessage("1"))
+    with caplog.at_level("WARNING"):
+        await mode._managed_bot(
+            mode.client, types.UpdateManagedBot(user_id=ADMIN, bot_id=900008, qts=1)
+        )
+    promotions = [
+        r for r in native.requests if isinstance(r, functions.channels.EditAdminRequest)
+    ]
+    assert [r.user_id.user_id for r in promotions] == [900008]
+    rights = promotions[0].admin_rights
+    assert rights.post_messages and rights.edit_messages and rights.delete_messages
+    add_storage_bot.assert_awaited_once()
+    assert "chat not found" in caplog.text
+    assert "נוסף לערוץ האחסון ונשמר" in native.sent[-1][1]
+
+
+@pytest.mark.asyncio
+async def test_double_promotion_failure_logs_and_skips_restart_note(tmp_path, caplog):
+    from telethon.errors import RPCError
+
+    from tgdrive.telegram.bot_mode import _BotApiProblem
+
+    native = FakeNative(edit_admin_error=RPCError(None, "USER_ID_INVALID", 400))
+    add_storage_bot = AsyncMock(return_value={"duplicate": False})
+    mode = make_mode(
+        tmp_path,
+        native,
+        add_storage_bot,
+        bot_api_promote=AsyncMock(
+            side_effect=_BotApiProblem("Bad Request: user not found")
+        ),
+    )
+    await mode._add_bots(mode.client, FakeMessage("1"))
+    with caplog.at_level("WARNING"):
+        await mode._managed_bot(
+            mode.client, types.UpdateManagedBot(user_id=ADMIN, bot_id=900009, qts=1)
+        )
+    add_storage_bot.assert_not_awaited()
+    assert "user not found" in caplog.text
+    assert "USER_ID_INVALID" in caplog.text
+    assert "הוספת הבוט לערוץ האחסון נכשלה" in native.sent[-1][1]
+    assert "סיום: 0 הוגדרו, 1 נכשלו" in native.sent[-1][1]
+    assert "הפעל מחדש" not in native.sent[-1][1]
+
+
+@pytest.mark.asyncio
+async def test_promotion_rights_failure_explains_permission_in_hebrew(tmp_path):
+    from telethon.errors import RPCError
+
+    from tgdrive.telegram.bot_mode import _BotApiProblem
+
+    native = FakeNative(edit_admin_error=RPCError(None, "RIGHT_FORBIDDEN", 403))
+    mode = make_mode(
+        tmp_path,
+        native,
+        AsyncMock(return_value={"duplicate": False}),
+        bot_api_promote=AsyncMock(
+            side_effect=_BotApiProblem(
+                "Bad Request: not enough rights to promote chat member"
+            )
+        ),
+    )
+    await mode._add_bots(mode.client, FakeMessage("1"))
+    await mode._managed_bot(
+        mode.client, types.UpdateManagedBot(user_id=ADMIN, bot_id=900010, qts=1)
+    )
+    assert "הוספת מנהלים" in native.sent[-1][1]
+    assert "לא נשמר" in native.sent[-1][1]
