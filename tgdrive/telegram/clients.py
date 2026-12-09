@@ -1327,10 +1327,20 @@ class Client:
                 await mode._current_folder(self, message)
             elif command == "/cancel":
                 await mode._cancel(self, message)
+            elif command == "/addbots" or label.lstrip("-").isdigit():
+                await mode._add_bots(self, message)
             else:
                 await mode._folder_query(self, message)
 
+        async def managed_bot(update: Any) -> None:
+            # Owner authorization is checked inside BotMode before any
+            # token export, promotion or save.
+            await mode._managed_bot(self, update)
+
         self.native.add_event_handler(dispatch, events.NewMessage(incoming=True))
+        self.native.add_event_handler(
+            managed_bot, events.Raw(types=[types.UpdateManagedBot])
+        )
 
 
 def build_client_pool(settings: Settings) -> ClientPool:

@@ -1168,3 +1168,21 @@ async def test_refresh_obeys_existing_transfer_pool_wait_before_network_probe(ma
     assert result["clients"][0]["connection_retry_at"] == deadline
     manager.verifier.assert_not_awaited()
     await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_add_storage_bot_saves_once_and_dedupes_by_bot_id(managed):
+    manager, _runtime, settings, _ = managed
+    token = "900001:" + "t" * 30
+    result = await manager.add_storage_bot("Storage bot 900001", token)
+    assert result["duplicate"] is False
+    assert result["restart_required"] is True
+    assert token not in json.dumps(result)
+    document = read_document(settings.resolved_data_dir)
+    assert [row.kind for row in document.clients] == ["bot", "bot"]
+    assert document.clients[1].credential.get_secret_value() == token
+
+    again = await manager.add_storage_bot("Storage bot 900001", "900001:" + "u" * 30)
+    assert again["duplicate"] is True
+    assert again["revision"] == result["revision"]
+    assert read_document(settings.resolved_data_dir).revision == result["revision"]

@@ -11,8 +11,14 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
-from telethon import Button
-from telethon.errors import ChatForwardsRestrictedError, FloodWaitError
+from telethon import Button, functions, types, utils
+from telethon.errors import (
+    ChatAdminRequiredError,
+    ChatForwardsRestrictedError,
+    FloodWaitError,
+    RightForbiddenError,
+    RPCError,
+)
 
 from tgdrive.core.config import Settings
 from tgdrive.core.security import safe_name
@@ -21,10 +27,23 @@ from tgdrive.settings.bot_settings import BotSettings
 from tgdrive.settings.managed_settings import SettingsProblem
 from tgdrive.storage.store import DriveStore
 from tgdrive.telegram.clients import Client
+from tgdrive.telegram.managed_bots import (
+    MAX_MANAGED_BOTS_PER_BATCH,
+    ManagedBotBatch,
+    creation_link,
+    parse_bot_count,
+    suggested_username,
+)
 
 Message = Any
 
 logger = logging.getLogger(__name__)
+
+
+class _ManagedBotProblem(RuntimeError):
+    """A Hebrew, token-free explanation safe to send to the admin."""
+
+
 _MEDIA_ATTRIBUTES = (
     "document",
     "video",
@@ -47,13 +66,19 @@ class BotMode:
         before_write: Callable[[], Awaitable[None] | None] | None = None,
         before_delete: Callable[[], Awaitable[None]] | None = None,
         folder_settings: BotSettings | None = None,
+        add_storage_bot: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None,
     ) -> None:
         self.client = client
         self.settings = settings
         self.store = store
         self.before_write = before_write
         self.before_delete = before_delete
+        # Persists a verified storage bot (ConnectionManager.add_storage_bot).
+        self.add_storage_bot = add_storage_bot
         self.active_imports = 0
+        self._bot_batches: dict[int, ManagedBotBatch] = {}
+        self._handled_managed_bots: set[int] = set()
+        self._managed_bot_lock = asyncio.Lock()
         if folder_settings is None:
             from tgdrive.storage.mongo import for_settings
 
@@ -100,7 +125,9 @@ class BotMode:
             "They will appear in your drive once saved.\n\n"
             f"Saving to: {value['folder_label']}\n\n"
             "Use /set_folder to change the upload folder on the TGDrive website.\n"
-            "Tip: send photos as files to keep their original quality.",
+            "Tip: send photos as files to keep their original quality.\n\n"
+            "בוטי אחסון: שלח מספר בין 1 ל־10 (למשל 5) או /addbots 5, "
+            "אשר את יצירת כל בוט, והשאר יוגדר אוטומטית.",
             reply_markup=self._menu(),
         )
 
@@ -129,6 +156,255 @@ class BotMode:
             "Use /set_folder to manage the upload folder on the website.",
             reply_markup=self._menu(),
         )
+
+    async def _add_bots(self, client: Client, message: Message) -> None:
+        """Send official creation links for N managed storage bots."""
+        try:
+            count = parse_bot_count(message.text)
+        except ValueError:
+            count = None
+        if count is None:
+            await message.reply_text(
+                f"שלח מספר בין 1 ל־{MAX_MANAGED_BOTS_PER_BATCH}, למשל 5 או /addbots 5.",
+                reply_markup=self._menu(),
+            )
+            return
+        if self.add_storage_bot is None:
+            await message.reply_text(
+                "יצירת בוטי אחסון לא מוגדרת בשרת הזה.",
+                reply_markup=self._menu(),
+            )
+            return
+        admin_id = message.from_user.id
+        active = self._bot_batches.get(admin_id)
+        if active is not None and not active.done:
+            await message.reply_text(
+                f"כבר יש בקשה פעילה: {active.finished}/{active.requested} "
+                "הושלמו. אשר את הבוטים שנותרו או המתן לסיום.",
+                reply_markup=self._menu(),
+            )
+            return
+        try:
+            me = await client.native.get_me()
+        except Exception:
+            logger.warning("Could not resolve manager bot identity", exc_info=True)
+            me = None
+        manager_username = getattr(me, "username", None)
+        if not manager_username:
+            await message.reply_text(
+                "לא הצלחתי לזהות את שם המשתמש של הבוט הראשי. נסה שוב בעוד רגע.",
+                reply_markup=self._menu(),
+            )
+            return
+        usernames: list[str] = []
+        while len(usernames) < count:
+            candidate = suggested_username()
+            if candidate not in usernames:
+                usernames.append(candidate)
+        self._bot_batches[admin_id] = ManagedBotBatch(
+            admin_id=admin_id, requested=count, usernames=usernames
+        )
+        buttons = [
+            [
+                Button.url(
+                    f"יצירת בוט אחסון {index}/{count}",
+                    creation_link(
+                        manager_username, username, f"TGDrive Storage {index}"
+                    ),
+                )
+            ]
+            for index, username in enumerate(usernames, 1)
+        ]
+        await message.reply_text(
+            f"אשר את יצירת {count} הבוטים, אחד־אחד. "
+            "כל בוט שייווצר יתווסף אוטומטית לערוץ האחסון ויוגדר ב־TGDrive. "
+            "בסיום יהיה צורך בהפעלה מחדש של TGDrive כדי שייכנסו לעבודה.",
+            reply_markup=buttons,
+        )
+
+    async def _managed_bot(self, client: Client, update: Any) -> None:
+        """Configure a newly created managed bot, for authorized owners only.
+
+        A creation link can be forwarded, so the bot belongs to whoever
+        approved it. If that account is not a configured admin, ignore the
+        bot completely: no token export, no promotion, no save, no reply.
+        """
+        owner_id = getattr(update, "user_id", None)
+        bot_id = getattr(update, "bot_id", None)
+        if owner_id not in self.settings.telegram_admin_ids:
+            return
+        if type(bot_id) is not int or bot_id <= 0:
+            return
+        async with self._managed_bot_lock:
+            if bot_id in self._handled_managed_bots:
+                return
+            self._handled_managed_bots.add(bot_id)
+            batch = self._bot_batches.get(owner_id)
+            if batch is not None and batch.done:
+                batch = None
+            try:
+                duplicate = await self._configure_managed_bot(client, bot_id, batch)
+            except _ManagedBotProblem as problem:
+                await self._report_managed_bot(
+                    owner_id, batch, ok=False, detail=str(problem)
+                )
+            except Exception:
+                logger.warning("Managed storage bot setup failed", exc_info=True)
+                await self._report_managed_bot(
+                    owner_id,
+                    batch,
+                    ok=False,
+                    detail="ההגדרה נכשלה. בדוק את חיבור TGDrive ונסה ליצור בוט חדש.",
+                )
+            else:
+                detail = (
+                    "הבוט כבר מוגדר ב־TGDrive, לא נוסף כפול."
+                    if duplicate
+                    else "הבוט נוסף לערוץ האחסון ונשמר ב־TGDrive."
+                )
+                await self._report_managed_bot(
+                    owner_id, batch, ok=True, detail=detail, duplicate=duplicate
+                )
+
+    async def _report_managed_bot(
+        self,
+        owner_id: int,
+        batch: ManagedBotBatch | None,
+        *,
+        ok: bool,
+        detail: str,
+        duplicate: bool = False,
+    ) -> None:
+        if batch is not None:
+            if ok:
+                batch.completed += 1
+                batch.duplicates += int(duplicate)
+            else:
+                batch.failed += 1
+            text = f"{detail} ({batch.finished}/{batch.requested})"
+            if batch.done:
+                text += (
+                    "\n" + f"סיום: {batch.completed} הוגדרו, {batch.failed} נכשלו. "
+                    "הפעל מחדש את TGDrive כדי שהבוטים החדשים ייכנסו לעבודה."
+                )
+                self._bot_batches.pop(owner_id, None)
+        else:
+            text = detail
+            if ok and not duplicate:
+                text += " הפעל מחדש את TGDrive כדי שייכנס לעבודה."
+        try:
+            await self.client.native.send_message(owner_id, text)
+        except Exception:
+            logger.warning("Could not report managed bot progress", exc_info=True)
+
+    async def _configure_managed_bot(
+        self, client: Client, bot_id: int, batch: ManagedBotBatch | None
+    ) -> bool:
+        """Export token, promote in the storage channel, then save. Returns
+        True when the bot was already configured (duplicate)."""
+        if self.add_storage_bot is None:
+            raise _ManagedBotProblem("יצירת בוטי אחסון לא מוגדרת בשרת הזה.")
+        native = client.native
+        input_user = await self._managed_bot_input_user(native, bot_id, batch)
+        try:
+            exported = await native(
+                functions.bots.ExportBotTokenRequest(bot=input_user, revoke=False)
+            )
+        except RPCError:
+            raise _ManagedBotProblem(
+                "לא הצלחתי לקבל את פרטי הבוט החדש. ודא שמצב ניהול בוטים "
+                "מופעל לבוט הראשי ב־BotFather ונסה שוב."
+            ) from None
+        token = getattr(exported, "token", None)
+        if (
+            not isinstance(token, str)
+            or token.split(":", 1)[0] != str(bot_id)
+            or ":" not in token
+        ):
+            raise _ManagedBotProblem("טלגרם החזיר פרטי בוט לא תקינים, לא נשמר כלום.")
+        await self._promote_storage_bot(native, input_user)
+        label = f"Storage bot {bot_id}"
+        try:
+            result = await self.add_storage_bot(label, token)
+        except SettingsProblem:
+            raise _ManagedBotProblem(
+                "הבוט נוסף לערוץ אבל השמירה ב־TGDrive נכשלה. "
+                "בדוק בהגדרות החיבורים שאין העלאות פעילות ונסה שוב."
+            ) from None
+        return bool(result.get("duplicate"))
+
+    async def _managed_bot_input_user(
+        self, native: Any, bot_id: int, batch: ManagedBotBatch | None
+    ) -> Any:
+        """Resolve the new bot to an InputUser, preferring a real access hash."""
+        candidates: list[Any] = [bot_id]
+        if batch is not None:
+            candidates.extend(f"@{username}" for username in batch.usernames)
+        for candidate in candidates:
+            try:
+                entity = await native.get_input_entity(candidate)
+            except Exception:
+                logger.debug("Managed bot entity lookup failed", exc_info=True)
+                continue
+            if isinstance(entity, types.InputPeerUser) and entity.user_id == bot_id:
+                return types.InputUser(user_id=bot_id, access_hash=entity.access_hash)
+            if isinstance(entity, types.InputUser) and entity.user_id == bot_id:
+                return entity
+        # The manager relationship may let Telegram resolve the bare id.
+        return types.InputUser(user_id=bot_id, access_hash=0)
+
+    async def _promote_storage_bot(self, native: Any, input_user: Any) -> None:
+        channel = self.settings.storage_channel
+        try:
+            peer = await native.get_input_entity(channel)
+            result = await native(
+                functions.channels.GetFullChannelRequest(utils.get_input_channel(peer))
+            )
+        except Exception:
+            raise _ManagedBotProblem(
+                "הבוט הראשי לא מצליח לגשת לערוץ האחסון. ודא שהוא מנהל בערוץ "
+                "עם הרשאת הוספת מנהלים, ונסה ליצור בוט חדש."
+            ) from None
+        chat = next(
+            (
+                item
+                for item in getattr(result, "chats", [])
+                if utils.get_peer_id(item) == channel
+            ),
+            None,
+        )
+        rights = getattr(chat, "admin_rights", None)
+        if not getattr(chat, "creator", False) and not getattr(
+            rights, "add_admins", False
+        ):
+            raise _ManagedBotProblem(
+                "לבוט הראשי חסרה הרשאת הוספת מנהלים בערוץ האחסון. "
+                "הוסף אותו כמנהל בערוץ עם ההרשאה הזו ונסה ליצור בוט חדש. "
+                "הבוט לא נשמר."
+            )
+        try:
+            await native(
+                functions.channels.EditAdminRequest(
+                    channel=utils.get_input_channel(peer),
+                    user_id=input_user,
+                    admin_rights=types.ChatAdminRights(
+                        post_messages=True,
+                        edit_messages=True,
+                        delete_messages=True,
+                    ),
+                    rank="TGDrive",
+                )
+            )
+        except ChatAdminRequiredError, RightForbiddenError:
+            raise _ManagedBotProblem(
+                "לבוט הראשי חסרה הרשאת הוספת מנהלים בערוץ האחסון. "
+                "הוסף אותו כמנהל בערוץ עם ההרשאה הזו ונסה ליצור בוט חדש. "
+                "הבוט לא נשמר."
+            ) from None
+        except RPCError:
+            raise _ManagedBotProblem(
+                "הוספת הבוט לערוץ האחסון נכשלה, והבוט לא נשמר. נסה ליצור בוט חדש."
+            ) from None
 
     async def _folder_query(self, _client: Client, message: Message) -> None:
         await message.reply_text(

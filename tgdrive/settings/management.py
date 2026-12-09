@@ -815,6 +815,58 @@ class ConnectionManager:
             )
             return response
 
+    async def add_storage_bot(self, label: str, token: str) -> dict[str, Any]:
+        """Append one storage bot, verifying it like a settings save.
+
+        Used by the managed-bot flow after the new bot was promoted in the
+        storage channel. Duplicates (same bot id or same token) are a
+        no-op that does not bump the revision. A successful save follows
+        the normal restart-apply model: ``restart_required`` is set until
+        TGDrive restarts with the enlarged pool.
+        """
+        bot_id = token.split(":", 1)[0]
+        for _attempt in range(2):
+            revision, _, _, existing = self._desired()
+            if any(
+                row.kind == "bot"
+                and (
+                    secrets.compare_digest(
+                        row.credential.get_secret_value().encode(), token.encode()
+                    )
+                    or row.credential.get_secret_value().split(":", 1)[0] == bot_id
+                )
+                for row in existing
+            ):
+                return {
+                    "duplicate": True,
+                    "revision": revision,
+                    "restart_required": self.restart_required,
+                }
+            clients = [
+                ClientChange(
+                    id=row.id, label=row.label, kind=row.kind, enabled=row.enabled
+                )
+                for row in existing
+            ]
+            clients.append(
+                ClientChange(label=label, kind="bot", credential=SecretStr(token))
+            )
+            try:
+                result = await self.save(
+                    SettingsChange(expected_revision=revision, clients=clients)
+                )
+            except SettingsProblem as problem:
+                if problem.code != "SETTINGS_CONFLICT":
+                    raise
+                continue  # Someone else saved first; re-read and retry once.
+            result["duplicate"] = False
+            return result
+        raise SettingsProblem(
+            "Connection settings changed. Refresh before saving.",
+            code="SETTINGS_CONFLICT",
+            status=409,
+        )
+
     async def add_authenticated_session(
         self, expected_revision: int, label: str, session_string: str
     ) -> dict[str, Any]:

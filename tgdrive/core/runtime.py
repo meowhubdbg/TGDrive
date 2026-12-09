@@ -279,6 +279,7 @@ class Runtime:
                     folder_settings=get_bot_settings(self.settings, self),
                     before_write=self._check_bot_upload_allowed,
                     before_delete=lambda: self.backup.verify_lineage(self.store),
+                    add_storage_bot=self._add_storage_bot,
                 )
                 await self.bot_mode.start()
             self.backup.start(self.store)
@@ -318,6 +319,13 @@ class Runtime:
         self._check_upload_allowed()
         await self._verify_storage_channel()
 
+    async def _add_storage_bot(self, label: str, token: str) -> dict:
+        """Persist a managed storage bot through the connection manager."""
+        from tgdrive.settings.management import get_connection_manager
+
+        manager = get_connection_manager(self.settings, self)
+        return await manager.add_storage_bot(label, token)
+
     async def _reconnect(self) -> None:
         while self.ready:
             try:
@@ -342,6 +350,7 @@ class Runtime:
                             before_delete=lambda: self.backup.verify_lineage(
                                 self.store
                             ),
+                            add_storage_bot=self._add_storage_bot,
                         )
                 if self.bot_mode is not None:
                     await self.bot_mode.start()
